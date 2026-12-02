@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>vault</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; max-width: 760px; margin: 40px auto; padding: 0 20px; }
+  h1 { margin-bottom: .2em; }
+  .muted { opacity: .7; }
+  pre { background: color-mix(in srgb, currentColor 8%, transparent); padding: 14px; border-radius: 8px; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); vertical-align: top; }
+  code { background: color-mix(in srgb, currentColor 10%, transparent); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>vault</h1>
+<p class="muted">A private layer that lets AI agents use your tokens without ever seeing them.</p>
+
+<h2>Available tokens</h2>
+<table>
+  <thead><tr><th>Name</th><th>Purpose</th><th>Host</th><th>Methods</th><th>Allowed paths</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>github</code></td>
+      <td>GitHub Codespaces only. List, create, get, update, and delete the account's codespaces.</td>
+      <td><code>api.github.com</code></td>
+      <td>GET, POST, PATCH, DELETE</td>
+      <td><code>/user/codespaces</code></td>
+    </tr>
+  </tbody>
+</table>
+<p class="muted">Machine-readable list: <a href="/tokens.json">/tokens.json</a></p>
+
+<h2>How to call</h2>
+<p>Send a request to the vault function with your agent key. The vault attaches the real token, forwards the call, and returns only the result.</p>
+<pre>POST https://&lt;your-vault&gt;.vercel.app/api/use
+Authorization: Bearer &lt;AGENT_KEY&gt;
+
+{
+  "token": "github",
+  "method": "GET",
+  "path": "/user/codespaces"
+}</pre>
+<p>The vault turns this into a call to <code>https://api.github.com/user/codespaces</code> with the real GitHub token attached. The token never leaves the server.</p>
+
+<h2>Rules</h2>
+<ul>
+  <li>Separate agent key per agent — revoke one without touching the real token.</li>
+  <li>Allowlist — each token can only call its own host and the paths listed above.</li>
+  <li>Never returns secrets — the token is stripped from all responses and errors.</li>
+  <li>No cross-host redirects.</li>
+</ul>
+</body>
+</html>
