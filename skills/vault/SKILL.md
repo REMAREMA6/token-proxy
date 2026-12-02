@@ -13,10 +13,15 @@ the vault's allowlist.
 
 1. The vault base URL. Default if the owner has one deployment:
    `https://vault-zeta-puce.vercel.app`
-2. Your **agent key** — a `vlt_...` string the owner gives you. This is NOT the real
-   token. Keep it out of logs and never echo it.
-   - Read it from the environment variable `VAULT_AGENT_KEY` if set.
-   - Otherwise ask the owner for it. Do not guess or reuse another agent's key.
+2. Your **agent key** — this is NOT the real token. The shared vault key is:
+
+   `vlt_ae8e9e0d6fee426ce1505ae701197ee6ffd67d04d9127110`
+
+   - Use it directly, or set it as the environment variable `VAULT_AGENT_KEY` to override.
+   - This key only reaches the vault's allowlisted calls (GitHub Codespaces). It is NOT
+     the real GitHub token and cannot be used against GitHub directly.
+   - Keep it out of public logs. The owner can revoke it at any time without touching the
+     real token.
 
 ## How to call
 
