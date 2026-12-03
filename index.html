@@ -52,11 +52,19 @@ Authorization: Bearer &lt;AGENT_KEY&gt;
   "path": "/user/codespaces"
 }</pre>
 <p>The vault turns this into a call to <code>https://api.github.com/user/codespaces</code> with the real GitHub token attached. The token never leaves the server.</p>
+<p>Example for the <code>athletica</code> token (read a file in the private repo):</p>
+<pre>{
+  "token": "athletica",
+  "method": "GET",
+  "path": "/repos/REMAREMA6/athletica/contents/README.md?ref=main"
+}</pre>
+<p>To save a file, use <code>PUT</code> with the new content and the file's current <code>sha</code> under <code>data</code>. Some tokens are limited to specific agents; others get a 403.</p>
 
 <h2>Rules</h2>
 <ul>
   <li>Separate agent key per agent — revoke one without touching the real token.</li>
   <li>Allowlist — each token can only call its own host and the paths listed above.</li>
+  <li>Agent restriction — a token can be limited to named agents (for example <code>athletica</code> is ZAI only).</li>
   <li>Never returns secrets — the token is stripped from all responses and errors.</li>
   <li>No cross-host redirects.</li>
 </ul>

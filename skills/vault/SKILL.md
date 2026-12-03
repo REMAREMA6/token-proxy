@@ -1,6 +1,6 @@
 ---
 name: vault
-description: Use the vault token proxy to call external APIs (e.g. GitHub Codespaces) without ever seeing the real token. Use when a task needs to act on the owner's behalf against a service whose token is held by the vault — reaching GitHub Codespaces, listing or managing codespaces, or any call the owner says to "go through the vault". The agent sends a request with its agent key; the vault attaches the real token server-side and returns only the result.
+description: Use the vault token proxy to call external APIs on the owner's behalf without ever seeing the real token. Use when a task needs a service whose token is held by the vault: the GitHub Codespaces token (list or manage codespaces) or the athletica repo token (read and write files in REMAREMA6/athletica, ZAI agent only), or any call the owner says to "go through the vault". The agent sends a request with its agent key; the vault attaches the real token server-side and returns only the result.
 ---
 
 # vault
@@ -18,8 +18,9 @@ the vault's allowlist.
    `vlt_ae8e9e0d6fee426ce1505ae701197ee6ffd67d04d9127110`
 
    - Use it directly, or set it as the environment variable `VAULT_AGENT_KEY` to override.
-   - This key only reaches the vault's allowlisted calls (GitHub Codespaces). It is NOT
-     the real GitHub token and cannot be used against GitHub directly.
+   - This key only reaches the vault's allowlisted calls (see "Available tokens" below), and
+     some tokens are limited to specific agents. It is NOT the real GitHub token and cannot be
+     used against GitHub directly.
    - Keep it out of public logs. The owner can revoke it at any time without touching the
      real token.
 
