@@ -56,6 +56,13 @@ For a write call, put the request payload under `data`:
 - `github` — GitHub **Codespaces only**. Host `api.github.com`. Paths under
   `/user/codespaces`. Methods GET, POST, PATCH, DELETE. Any other path (e.g. `/user/repos`)
   is rejected with 403. This token cannot do anything except manage codespaces.
+- `athletica` — read and write files in the private repo `REMAREMA6/athletica`. Host
+  `api.github.com`. Paths under `/repos/REMAREMA6/athletica/contents`. Methods GET and PUT
+  only. It is restricted: only the agent key `AGENT_KEY_ZAI` may use it; any other key gets 403.
+  - Read a file: `{"token":"athletica","method":"GET","path":"/repos/REMAREMA6/athletica/contents/PATH?ref=main"}`
+    (the response has the file as base64 in `content`, plus its `sha`).
+  - Write a file: `{"token":"athletica","method":"PUT","path":"/repos/REMAREMA6/athletica/contents/PATH","data":{"message":"...","content":"<base64>","sha":"<current sha>","branch":"main"}}`
+    (`sha` is required when the file already exists; send the sha you just read).
 
 ## Status codes you will get from /api/use
 

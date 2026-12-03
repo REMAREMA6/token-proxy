@@ -3,9 +3,10 @@
 import tokensConfig from "../tokens.json" with { type: "json" };
 
 const CONFIG = tokensConfig.tokens;
+// Each AGENT_KEY_<ID> env var is one agent. <ID> (upper-case) is that agent's id.
 const AGENT_KEYS = Object.entries(process.env)
-  .filter(([k]) => k.startsWith("AGENT_KEY_"))
-  .map(([, v]) => v);
+  .filter(([k, v]) => k.startsWith("AGENT_KEY_") && v)
+  .map(([k, v]) => ({ id: k.slice("AGENT_KEY_".length).toUpperCase(), value: v }));
 
 function stripSecrets(obj) {
   const s = JSON.stringify(obj);
@@ -22,7 +23,8 @@ export default async function handler(req, res) {
   // 1. Agent key check.
   const auth = req.headers["authorization"] || "";
   const key = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  if (!key || !AGENT_KEYS.includes(key)) {
+  const caller = key ? AGENT_KEYS.find((a) => a.value === key) : undefined;
+  if (!caller) {
     res.statusCode = 401;
     return res.end("Unauthorized");
   }
@@ -40,6 +42,13 @@ export default async function handler(req, res) {
   if (!cfg) {
     res.statusCode = 400;
     return res.end("Unknown token");
+  }
+
+  // Optional per-token agent restriction: if the token lists "agents", only those
+  // agent ids (the part after AGENT_KEY_) may use it. No "agents" field = any agent.
+  if (Array.isArray(cfg.agents) && !cfg.agents.map((a) => String(a).toUpperCase()).includes(caller.id)) {
+    res.statusCode = 403;
+    return res.end("This agent key may not use this token");
   }
 
   const m = String(method || "GET").toUpperCase();
