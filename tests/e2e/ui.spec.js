@@ -20,6 +20,11 @@ test("login and signup interface renders and validates",async({page},testInfo)=>
  await expect(page.getByLabel("Email address")).toBeVisible();
  await expect(page.getByLabel("Password")).toBeVisible();
  await expect(page.getByRole("button",{name:"Create account"})).toBeVisible();
+ await page.getByRole("button",{name:"Create account"}).click();
+ await expect(page.getByRole("heading",{name:"Create your account"})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Create secure account"})).toBeVisible();
+ await page.getByRole("button",{name:"Log in"}).click();
+ await expect(page.getByRole("heading",{name:/welcome back/i})).toBeVisible();
  if(testInfo.project.name==="chromium-mobile")await expect(page.locator(".auth-visual")).toBeHidden();
  await captureAndValidate(page,"login-"+testInfo.project.name);
 });
@@ -30,6 +35,8 @@ test("token setup renders inside the responsive workspace shell",async({page},te
  await expect(page.getByLabel("Upstream API host")).toBeVisible();
  await expect(page.getByLabel("API token")).toHaveAttribute("type","password");
  await expect(page.getByText(/encrypted on the server/i)).toBeVisible();
+ const formValid=await page.locator("form").evaluate(form=>form.checkValidity());
+ expect(formValid).toBe(false);
  if(testInfo.project.name==="chromium-mobile"){
   await expect(page.locator(".mobile-menu")).toBeVisible();
   await page.locator(".mobile-menu").click();
