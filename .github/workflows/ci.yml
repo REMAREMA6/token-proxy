@@ -1,43 +1,51 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-
 permissions:
   contents: read
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  build:
-    name: Lint and build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  quality:
+    name: Lint, build and browser verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     env:
-      # Dummy values only. CI never connects to a database or decrypts a real token.
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       SESSION_SECRET: ci-only-not-a-real-secret
+      CI: true
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-
-      - name: Install
+      - name: Install application dependencies
         run: npm ci
-
       - name: Lint
         run: npm run lint
-
-      - name: Build
+      - name: Production build
         run: npm run build
+      - name: Install Playwright test runner
+        run: npm install --no-save --package-lock=false @playwright/test@1.57.0
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests and screenshot validation
+        run: npx playwright test
+      - name: Upload browser screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: token-proxy-ui-evidence
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
