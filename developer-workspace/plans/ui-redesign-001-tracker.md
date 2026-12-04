@@ -18,7 +18,7 @@ Last updated: 2026-12-04
 | TP-11 | Final CI report and owner handoff test notes | Pending | Real upstream token and AI-agent handoff explicitly excluded |
 
 ## Test boundary
-Automated tests use dummy values and do not connect to a production database or upstream provider. No real user token was used. The owner will validate the real upstream proxy and AI-agent handoff. CI screenshot validation checks that PNGs are valid and have plausible dimensions; a human visual review is still required.
+Automated tests use dummy values and do not connect to a production database or upstream provider. No real user token was used. The owner will validate the real upstream proxy and AI-agent handoff. CI screenshot validation checks PNG signatures, dimensions and failed image elements; a human visual review is still required.
 
 ## Running log
 - 2026-12-04: Reviewed application routes, CSS, build report, and incident notes. Confirmed original interface was a centered utility layout without persistent application navigation.
@@ -27,5 +27,5 @@ Automated tests use dummy values and do not connect to a production database or 
 - 2026-12-04: Implemented shared responsive application shell and dark-first design tokens.
 - 2026-12-04: Redesigned overview, proxy list, token setup, authentication, proxy details, key history, request activity and credential controls.
 - 2026-12-04: Added endpoint copy interaction and removed unsupported gateway-health wording.
-- 2026-12-04: First CI run caught one JSX apostrophe lint error in proxy details; escaped it. Lint now needs a rerun before build/browser tests can proceed.
-- 2026-12-04: Added Playwright desktop/mobile tests, screenshot PNG integrity checks, and CI artifact upload. Screenshot inspection remains.
+- 2026-12-04: First CI run caught one JSX apostrophe lint error in proxy details; escaped it. Second run passed lint and production build. Playwright browser installation failed because ubuntu-latest had moved to Ubuntu 26.04, unsupported by the pinned Playwright version; CI is now pinned to ubuntu-24.04.
+- 2026-12-04: Added Playwright desktop/mobile tests, screenshot PNG integrity checks, broken-image checks, protected-route redirect coverage, and CI artifact upload. Screenshot inspection remains.
