@@ -13,8 +13,10 @@ export default function AppShell({children,section="overview"}) {
  const links=[{href:"/",label:"Overview",icon:"grid",key:"overview"},{href:"/#proxies",label:"Proxies",icon:"key",key:"proxies"},{href:"/#activity",label:"Request activity",icon:"activity",key:"activity"}];
  const active=path==="/new"?"proxies":path.startsWith("/proxies/")?"proxies":section;
  return <div className="app-frame">
+  {open?<button className="sidebar-backdrop" aria-label="Close navigation" onClick={()=>setOpen(false)}/>:null}
   <aside className={"sidebar"+(open?" open":"")}>
-   <Link className="brand" href="/"><span className="brand-mark">t</span><span>token proxy<small>credential gateway</small></span></Link>\n   <button className="icon-button sidebar-close" aria-label="Close navigation" onClick={()=>setOpen(false)}>×</button>
+   <Link className="brand" href="/"><span className="brand-mark">t</span><span>token proxy<small>credential gateway</small></span></Link>
+   <button className="icon-button sidebar-close" aria-label="Close navigation" onClick={()=>setOpen(false)}>×</button>\n   <button className="icon-button sidebar-close" aria-label="Close navigation" onClick={()=>setOpen(false)}>×</button>
    <div className="nav-label">Workspace</div>
    <nav className="nav-list" aria-label="Main navigation">{links.map(x=><Link key={x.key} className={"nav-link"+(active===x.key?" active":"")} href={x.href} onClick={()=>setOpen(false)}><span className="nav-icon"><Glyph name={x.icon}/></span>{x.label}</Link>)}</nav>
    <div className="sidebar-bottom">
