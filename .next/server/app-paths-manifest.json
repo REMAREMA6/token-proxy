@@ -1,0 +1,6 @@
+{
+  "/api/signup/route": "app/api/signup/route.js",
+  "/api/proxies/route": "app/api/proxies/route.js",
+  "/login/page": "app/login/page.js",
+  "/proxies/[id]/page": "app/proxies/[id]/page.js"
+}

@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS proxy_keys (
   key_hash BYTEA NOT NULL UNIQUE,
   key_prefix TEXT NOT NULL,
   revoked_at TIMESTAMPTZ,
-  last_used_at TIMESTAMPTZ
+  last_used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS request_logs (
