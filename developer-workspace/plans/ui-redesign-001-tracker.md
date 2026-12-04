@@ -12,7 +12,7 @@ Last updated: 2026-12-04
 | TP-05 | Create-token guided flow and one-time key result | Done | Host lock explanation, encrypted credential messaging, one-time key and SKILL.md download |
 | TP-06 | Proxy detail, key history and request activity | Done | Endpoint copy action, status controls, key history, request metadata |
 | TP-07 | Authentication redesign | Done | Responsive login/signup presentation |
-| TP-08 | Playwright desktop/mobile smoke tests | Implemented — CI pending | Login, token setup, mobile nav/overflow, unauthenticated API guard |
+| TP-08 | Playwright desktop/mobile smoke tests | Implemented — first CI lint fix applied | Login, token setup, mobile nav/overflow, unauthenticated API guard |
 | TP-09 | CI screenshot artifacts and image validation | Implemented — CI pending | Captures four viewport screenshots, checks PNG signature and dimensions, uploads artifacts |
 | TP-10 | Inspect screenshots and fix visual regressions | Pending | Must inspect generated CI screenshots after first run |
 | TP-11 | Final CI report and owner handoff test notes | Pending | Real upstream token and AI-agent handoff explicitly excluded |
@@ -27,4 +27,5 @@ Automated tests use dummy values and do not connect to a production database or 
 - 2026-12-04: Implemented shared responsive application shell and dark-first design tokens.
 - 2026-12-04: Redesigned overview, proxy list, token setup, authentication, proxy details, key history, request activity and credential controls.
 - 2026-12-04: Added endpoint copy interaction and removed unsupported gateway-health wording.
-- 2026-12-04: Added Playwright desktop/mobile tests, screenshot PNG integrity checks, and CI artifact upload. First CI run and screenshot inspection remain.
+- 2026-12-04: First CI run caught one JSX apostrophe lint error in proxy details; escaped it. Lint now needs a rerun before build/browser tests can proceed.
+- 2026-12-04: Added Playwright desktop/mobile tests, screenshot PNG integrity checks, and CI artifact upload. Screenshot inspection remains.
