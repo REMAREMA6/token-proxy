@@ -1,8 +1,17 @@
 const {test,expect}=require("@playwright/test");
 const fs=require("node:fs");
 const path=require("node:path");
+const {createHmac}=require("node:crypto");
 const shots=path.join(process.cwd(),"test-results","screenshots");
 test.beforeAll(()=>fs.mkdirSync(shots,{recursive:true}));
+async function addFixtureSession(page){
+ const userId="00000000-0000-4000-8000-000000000099";
+ const expires=Date.now()+30*24*60*60*1000;
+ const payload=`${userId}.${expires}`;
+ const signature=createHmac("sha256",process.env.SESSION_SECRET).update(payload).digest("base64url");
+ await page.context().addCookies([{name:"tp_session",value:`${payload}.${signature}`,url:"http://127.0.0.1:3000",httpOnly:true,sameSite:"Lax"}]);
+}
+
 async function captureAndValidate(page,name){
  const file=path.join(shots,name+".png");
  await page.screenshot({path:file,fullPage:true,animations:"disabled"});
@@ -57,4 +66,28 @@ test("unauthenticated visitors are sent to authentication",async({page})=>{
  await page.goto("/");
  await expect(page).toHaveURL(/\/login/);
  await expect(page.getByRole("heading",{name:/welcome back/i})).toBeVisible();
+});
+
+test("authenticated dashboard renders with isolated fixture data",async({page},testInfo)=>{
+ await addFixtureSession(page);
+ await page.goto("/");
+ await expect(page.getByRole("heading",{name:"Your credential gateway"})).toBeVisible();
+ await expect(page.getByText("GitHub production")).toBeVisible();
+ await expect(page.getByText("api.github.com")).toBeVisible();
+ await expect(page.getByText("Protected")).toBeVisible();
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
+ expect(overflow).toBe(false);
+ await captureAndValidate(page,"dashboard-"+testInfo.project.name);
+});
+test("proxy detail renders endpoint, key history and request activity",async({page},testInfo)=>{
+ await addFixtureSession(page);
+ await page.goto("/proxies/00000000-0000-4000-8000-000000000001");
+ await expect(page.getByRole("heading",{name:"GitHub production"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Proxy endpoint"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Request activity"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Key history"})).toBeVisible();
+ await expect(page.getByText("/user",{exact:true})).toBeVisible();
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
+ expect(overflow).toBe(false);
+ await captureAndValidate(page,"proxy-detail-"+testInfo.project.name);
 });
