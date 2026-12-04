@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, redesign-001-product-ui]
+    branches: [main]
   pull_request:
     branches: [main]
 permissions:
