@@ -6,7 +6,9 @@ test.beforeAll(()=>fs.mkdirSync(shots,{recursive:true}));
 async function captureAndValidate(page,name){
  const file=path.join(shots,name+".png");
  await page.screenshot({path:file,fullPage:true,animations:"disabled"});
- const brokenImages=await page.locator("img").evaluateAll(images=>images.filter(image=>!image.complete||image.naturalWidth===0).length);\n expect(brokenImages).toBe(0);\n const bytes=fs.readFileSync(file);
+ const brokenImages=await page.locator("img").evaluateAll(images=>images.filter(image=>!image.complete||image.naturalWidth===0).length);
+ expect(brokenImages).toBe(0);
+ const bytes=fs.readFileSync(file);
  expect(bytes.subarray(0,8).toString("hex")).toBe("89504e470d0a1a0a");
  const width=bytes.readUInt32BE(16),height=bytes.readUInt32BE(20);
  expect(width).toBeGreaterThan(300);expect(height).toBeGreaterThan(300);
@@ -42,4 +44,9 @@ test("proxy creation API does not accept an unauthenticated request",async({requ
  const response=await request.post("/api/proxies",{data:{name:"CI dummy",value:"never-a-real-token",host:"example.com"}});
  expect(response.status()).toBe(401);
 });
-\ntest("unauthenticated visitors are sent to authentication",async({page})=>{\n await page.goto("/");\n await expect(page).toHaveURL(/\\/login/);\n await expect(page.getByRole("heading",{name:/welcome back/i})).toBeVisible();\n});\n
+
+test("unauthenticated visitors are sent to authentication",async({page})=>{
+ await page.goto("/");
+ await expect(page).toHaveURL(/\\/login/);
+ await expect(page.getByRole("heading",{name:/welcome back/i})).toBeVisible();
+});
