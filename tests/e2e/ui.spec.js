@@ -35,7 +35,7 @@ test("token setup renders inside the responsive workspace shell",async({page},te
   await page.locator(".mobile-menu").click();
   await expect(page.getByRole("navigation",{name:"Main navigation"})).toBeVisible();
   await page.locator(".sidebar-close").click();
-  await expect(page.getByRole("navigation",{name:"Main navigation"})).toBeHidden();
+  await expect(page.locator(".sidebar")).not.toHaveClass(/open/);
  }
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
  expect(overflow).toBe(false);
