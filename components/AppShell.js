@@ -14,7 +14,7 @@ export default function AppShell({children,section="overview"}) {
  const active=path==="/new"?"proxies":path.startsWith("/proxies/")?"proxies":section;
  return <div className="app-frame">
   <aside className={"sidebar"+(open?" open":"")}>
-   <Link className="brand" href="/"><span className="brand-mark">t</span><span>token proxy<small>credential gateway</small></span></Link>
+   <Link className="brand" href="/"><span className="brand-mark">t</span><span>token proxy<small>credential gateway</small></span></Link>\n   <button className="icon-button sidebar-close" aria-label="Close navigation" onClick={()=>setOpen(false)}>×</button>
    <div className="nav-label">Workspace</div>
    <nav className="nav-list" aria-label="Main navigation">{links.map(x=><Link key={x.key} className={"nav-link"+(active===x.key?" active":"")} href={x.href} onClick={()=>setOpen(false)}><span className="nav-icon"><Glyph name={x.icon}/></span>{x.label}</Link>)}</nav>
    <div className="sidebar-bottom">
