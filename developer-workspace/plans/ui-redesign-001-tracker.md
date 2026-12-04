@@ -7,18 +7,29 @@ Last updated: 2026-12-04
 |---|---|---|---|
 | TP-01 | Capture approved direction and Behance references | Done | `developer-workspace/plans/ui-redesign-001.md` |
 | TP-02 | Create isolated redesign branch | Done | Based on main `229e3cc` |
-| TP-03 | Design tokens and responsive application shell | Done | Dark-first token system, sidebar, topbar, mobile drawer, shared shell |
+| TP-03 | Design tokens and responsive application shell | Done | Dark-first token system, sidebar, topbar, mobile drawer/backdrop, shared shell |
 | TP-04 | Dashboard / proxy list redesign | Done | Real proxy counts only; empty state; pause/enable controls |
-| TP-05 | Create-token guided flow and one-time key result | Done | Host lock explanation, encrypted credential messaging, one-time key and SKILL.md download |
+| TP-05 | Create-token guided flow and one-time key result | Done | Host lock explanation, encrypted credential messaging, one-time key and SKILL.md download; truthful single-request progress state |
 | TP-06 | Proxy detail, key history and request activity | Done | Endpoint copy action, status controls, key history, request metadata |
 | TP-07 | Authentication redesign | Done | Responsive login/signup presentation |
-| TP-08 | Playwright desktop/mobile smoke tests | Implemented — first CI lint fix applied | Login, token setup, mobile nav/overflow, unauthenticated API guard |
-| TP-09 | CI screenshot artifacts and image validation | Implemented — CI pending | Captures four viewport screenshots, checks PNG signature and dimensions, uploads artifacts |
-| TP-10 | Inspect screenshots and fix visual regressions | Pending | Must inspect generated CI screenshots after first run |
-| TP-11 | Final CI report and owner handoff test notes | Pending | Real upstream token and AI-agent handoff explicitly excluded |
+| TP-08 | Playwright desktop/mobile smoke tests | Passed | 8/8 tests passed across desktop and mobile Chromium |
+| TP-09 | CI screenshot artifacts and image validation | Passed | Four PNG screenshots uploaded; PNG signatures/dimensions valid; no broken image elements |
+| TP-10 | Inspect screenshots and fix visual regressions | Done | Reviewed login desktop/mobile and token setup desktop/mobile; fixed mobile drawer close behavior and reran CI |
+| TP-11 | Final CI report and owner handoff test notes | Done — owner integration test remains | No real upstream token or AI-agent handoff was attempted; owner to perform those checks |
+
+## Final CI evidence
+- Workflow run: https://github.com/REMAREMA6/token-proxy/actions/runs/47403670673
+- Screenshot artifact: https://github.com/REMAREMA6/token-proxy/actions/runs/47403670673/artifacts/15877244151
+- Result: lint passed, production build passed, Chromium installation passed, Playwright passed (8 tests), screenshot/image checks passed, artifact upload passed.
+- Playwright coverage: login/signup mode switch, token setup labels and required fields, mobile navigation open/close, mobile horizontal overflow, unauthenticated API guard, and unauthenticated root redirect.
+- Four screenshots were visually inspected: login desktop/mobile and token setup desktop/mobile.
+- The redesigned app UI does not use external raster image assets; its icons are inline SVG. CI also checks any rendered `img` elements for failed loads.
 
 ## Test boundary
-Automated tests use dummy values and do not connect to a production database or upstream provider. No real user token was used. The owner will validate the real upstream proxy and AI-agent handoff. CI screenshot validation checks PNG signatures, dimensions and failed image elements; a human visual review is still required.
+Automated tests used dummy values only. They did not create a real account, connect to a production database, call an upstream API with a real credential, or hand the skill file to an AI agent. The owner must test the real proxy with a disposable, least-privilege upstream token and then validate the agent handoff. A token is not automatically safe to test merely because it is a token.
+
+## Remaining observation
+The temporary Playwright install reported two npm advisories (one moderate, one high). The Playwright package was installed with `--no-save --package-lock=false`; no dependency manifest or lockfile was changed. The advisory details have not yet been triaged, so do not treat this as a confirmed newly introduced vulnerability.
 
 ## Running log
 - 2026-12-04: Reviewed application routes, CSS, build report, and incident notes. Confirmed original interface was a centered utility layout without persistent application navigation.
@@ -27,7 +38,9 @@ Automated tests use dummy values and do not connect to a production database or 
 - 2026-12-04: Implemented shared responsive application shell and dark-first design tokens.
 - 2026-12-04: Redesigned overview, proxy list, token setup, authentication, proxy details, key history, request activity and credential controls.
 - 2026-12-04: Added endpoint copy interaction and removed unsupported gateway-health wording.
-- 2026-12-04: First CI run caught one JSX apostrophe lint error in proxy details; escaped it. Second run passed lint and production build. Playwright browser installation failed because ubuntu-latest had moved to Ubuntu 26.04, unsupported by the pinned Playwright version; CI is now pinned to ubuntu-24.04.
-- 2026-12-04: Added Playwright desktop/mobile tests, screenshot PNG integrity checks, broken-image checks, protected-route redirect coverage, and CI artifact upload. Corrected test source formatting and regex after inspection.
-- 2026-12-04: First browser run passed 7/8 checks and exposed a mobile drawer dismissal defect: the open sidebar covered the hamburger toggle. Inspected CI screenshots, added a close control and dismissible backdrop, and updated the mobile test to verify dismissal.
-- 2026-12-04: CI is configured to run on pull requests to main and pushes to main, avoiding duplicate runs for feature-branch pushes. Screenshot inspection remains.
+- 2026-12-04: Added Playwright desktop/mobile tests, screenshot PNG integrity checks, broken-image checks, protected-route redirect coverage, and CI artifact upload.
+- 2026-12-04: First CI run caught a JSX apostrophe lint error; fixed it. Production build passed.
+- 2026-12-04: Fixed CI runner compatibility by pinning Ubuntu 24.04 after Playwright 1.57 did not support the then-current ubuntu-latest image (Ubuntu 26.04).
+- 2026-12-04: First browser run passed 7/8 checks and exposed a mobile drawer dismissal defect. Inspected screenshots, added close control and dismissible backdrop, and updated the mobile test.
+- 2026-12-04: Replaced simulated multi-step token-creation progress with an honest in-flight status because the API exposes one request rather than per-step progress events.
+- 2026-12-04: Final CI passed: lint, production build, Playwright 8/8, screenshot validation and artifact upload. Visually inspected all four final screenshots.
