@@ -34,7 +34,7 @@ test("login and signup interface renders and validates",async({page},testInfo)=>
  await expect(page.getByRole("button",{name:"Create secure account"})).toBeVisible();
  await page.getByRole("button",{name:"Log in"}).click();
  await expect(page.getByRole("heading",{name:/welcome back/i})).toBeVisible();
- if(testInfo.project.name==="chromium-mobile")await expect(page.locator(".auth-visual")).toBeHidden();
+ if(testInfo.project.name.startsWith("chromium-compact")||testInfo.project.name==="chromium-mobile"||testInfo.project.name==="chromium-mobile-wide")await expect(page.locator(".auth-visual")).toBeHidden();
  await captureAndValidate(page,"login-"+testInfo.project.name);
 });
 test("token setup renders inside the responsive workspace shell",async({page},testInfo)=>{
