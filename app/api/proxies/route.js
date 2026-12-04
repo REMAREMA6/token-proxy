@@ -1,5 +1,5 @@
 import { sql } from "@/lib/db";
-import { currentUserId } from "@/lib/auth";
+import { currentUserId, clearSessionCookie } from "@/lib/auth";
 import { sealToken, hex } from "@/lib/crypto";
 import { generateProxyKey, hashProxyKey, keyPrefix } from "@/lib/proxykey";
 import { buildSkill } from "@/lib/skill";
@@ -50,7 +50,15 @@ export async function POST(req) {
       VALUES (${uid}, ${name}, ${host})
       RETURNING id
     `;
-  } catch {
+  } catch (e) {
+    // 23503 = foreign key violation: the session points at a user row that no longer exists.
+    if (String(e.code) === "23503") {
+      await clearSessionCookie();
+      return Response.json(
+        { error: "Your session is no longer valid. Please sign up or log in again." },
+        { status: 401 }
+      );
+    }
     return Response.json({ error: "Could not create proxy" }, { status: 500 });
   }
 
