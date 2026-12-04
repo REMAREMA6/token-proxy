@@ -1,5 +1,5 @@
 import { sql } from "@/lib/db";
-import { currentUserId, clearSessionCookie } from "@/lib/auth";
+import { currentUser, clearSessionCookie } from "@/lib/auth";
 import { sealToken, hex } from "@/lib/crypto";
 import { generateProxyKey, hashProxyKey, keyPrefix } from "@/lib/proxykey";
 import { buildSkill } from "@/lib/skill";
@@ -7,9 +7,15 @@ import { buildSkill } from "@/lib/skill";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+async function requireUser() {
+  const uid = await currentUser();
+  if (!uid) await clearSessionCookie();
+  return uid;
+}
+
 export async function GET() {
-  const uid = await currentUserId();
-  if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const uid = await requireUser();
+  if (!uid) return Response.json({ error: "Session expired. Please log in again." }, { status: 401 });
   const rows = await sql`
     SELECT id, name, host, is_active, created_at
     FROM proxies WHERE user_id = ${uid}
@@ -19,8 +25,8 @@ export async function GET() {
 }
 
 export async function POST(req) {
-  const uid = await currentUserId();
-  if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const uid = await requireUser();
+  if (!uid) return Response.json({ error: "Session expired. Please log in again." }, { status: 401 });
 
   let body;
   try {

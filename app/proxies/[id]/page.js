@@ -1,14 +1,14 @@
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
-import { currentUserId } from "@/lib/auth";
+import { currentUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import ProxyControls from "@/components/ProxyControls";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProxyDetail({ params }) {
-  const uid = await currentUserId();
-  if (!uid) redirect("/login");
+  const uid = await currentUser();
+  if (!uid) redirect("/api/logout?next=/login");
   const { id } = await params;
 
   const [proxy] = await sql`

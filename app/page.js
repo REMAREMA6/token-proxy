@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { currentUserId } from "@/lib/auth";
+import { currentUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import ProxyList from "@/components/ProxyList";
 import LogoutButton from "@/components/LogoutButton";
@@ -8,8 +8,8 @@ import LogoutButton from "@/components/LogoutButton";
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const uid = await currentUserId();
-  if (!uid) redirect("/login");
+  const uid = await currentUser();
+  if (!uid) redirect("/api/logout?next=/login");
 
   const rows = await sql`
     SELECT id, name, host, is_active, created_at

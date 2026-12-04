@@ -1,14 +1,20 @@
 import { sql } from "@/lib/db";
-import { currentUserId } from "@/lib/auth";
+import { currentUser, clearSessionCookie } from "@/lib/auth";
 import { generateProxyKey, hashProxyKey, keyPrefix } from "@/lib/proxykey";
 import { hex } from "@/lib/crypto";
 import { buildSkill } from "@/lib/skill";
 
 export const runtime = "nodejs";
 
+async function requireUser() {
+  const uid = await currentUser();
+  if (!uid) await clearSessionCookie();
+  return uid;
+}
+
 export async function POST(req, ctx) {
-  const uid = await currentUserId();
-  if (!uid) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const uid = await requireUser();
+  if (!uid) return Response.json({ error: "Session expired. Please log in again." }, { status: 401 });
   const { id } = await ctx.params;
 
   const [proxy] = await sql`
