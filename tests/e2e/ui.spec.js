@@ -47,6 +47,6 @@ test("proxy creation API does not accept an unauthenticated request",async({requ
 
 test("unauthenticated visitors are sent to authentication",async({page})=>{
  await page.goto("/");
- await expect(page).toHaveURL(/\\/login/);
+ await expect(page).toHaveURL(/\/login/);
  await expect(page.getByRole("heading",{name:/welcome back/i})).toBeVisible();
 });
