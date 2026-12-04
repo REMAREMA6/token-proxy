@@ -5,22 +5,26 @@ Last updated: 2026-12-04
 
 | ID | Workstream | Status | Evidence / notes |
 |---|---|---|---|
-| TP-01 | Capture approved direction and Behance references | Done | See `developer-workspace/plans/ui-redesign-001.md` |
-| TP-02 | Create isolated redesign branch | Done | `redesign-001-product-ui`, based on main `229e3cc` |
-| TP-03 | Design tokens and responsive application shell | In progress | |
-| TP-04 | Dashboard / proxy list redesign | Pending | |
-| TP-05 | Create-token guided flow and one-time key result | Pending | |
-| TP-06 | Proxy detail, key history and request activity | Pending | |
-| TP-07 | Authentication redesign | Pending | |
-| TP-08 | Playwright desktop/mobile smoke tests | Pending | |
-| TP-09 | CI screenshot artifacts and image validation | Pending | |
-| TP-10 | Inspect screenshots and fix visual regressions | Pending | |
-| TP-11 | Final CI report and owner handoff test notes | Pending | Real upstream token and agent handoff explicitly excluded |
+| TP-01 | Capture approved direction and Behance references | Done | `developer-workspace/plans/ui-redesign-001.md` |
+| TP-02 | Create isolated redesign branch | Done | Based on main `229e3cc` |
+| TP-03 | Design tokens and responsive application shell | Done | Dark-first token system, sidebar, topbar, mobile drawer, shared shell |
+| TP-04 | Dashboard / proxy list redesign | Done | Real proxy counts only; empty state; pause/enable controls |
+| TP-05 | Create-token guided flow and one-time key result | Done | Host lock explanation, encrypted credential messaging, one-time key and SKILL.md download |
+| TP-06 | Proxy detail, key history and request activity | Done | Endpoint copy action, status controls, key history, request metadata |
+| TP-07 | Authentication redesign | Done | Responsive login/signup presentation |
+| TP-08 | Playwright desktop/mobile smoke tests | Implemented — CI pending | Login, token setup, mobile nav/overflow, unauthenticated API guard |
+| TP-09 | CI screenshot artifacts and image validation | Implemented — CI pending | Captures four viewport screenshots, checks PNG signature and dimensions, uploads artifacts |
+| TP-10 | Inspect screenshots and fix visual regressions | Pending | Must inspect generated CI screenshots after first run |
+| TP-11 | Final CI report and owner handoff test notes | Pending | Real upstream token and AI-agent handoff explicitly excluded |
 
 ## Test boundary
-Automated tests must use dummy credentials and must not depend on production database access. A test credential is not automatically safe merely because it is a token; only use a disposable, least-privilege credential explicitly supplied for this purpose. The owner will validate the real upstream proxy and AI-agent handoff.
+Automated tests use dummy values and do not connect to a production database or upstream provider. No real user token was used. The owner will validate the real upstream proxy and AI-agent handoff. CI screenshot validation checks that PNGs are valid and have plausible dimensions; a human visual review is still required.
 
 ## Running log
-- 2026-12-04: Reviewed repository structure, existing UI routes, CSS, product build report, and incident notes. Confirmed current UI is a narrow centered utility layout with no persistent application shell.
-- 2026-12-04: Researched Behance references for developer dashboards, integrations, API key management, and AI governance interfaces.
-- 2026-12-04: Created isolated branch from main. No production files or data changed.
+- 2026-12-04: Reviewed application routes, CSS, build report, and incident notes. Confirmed original interface was a centered utility layout without persistent application navigation.
+- 2026-12-04: Researched Behance references for developer dashboards, API key management, integrations and AI governance.
+- 2026-12-04: Created isolated branch `redesign-001-product-ui`; main remains untouched.
+- 2026-12-04: Implemented shared responsive application shell and dark-first design tokens.
+- 2026-12-04: Redesigned overview, proxy list, token setup, authentication, proxy details, key history, request activity and credential controls.
+- 2026-12-04: Added endpoint copy interaction and removed unsupported gateway-health wording.
+- 2026-12-04: Added Playwright desktop/mobile tests, screenshot PNG integrity checks, and CI artifact upload. First CI run and screenshot inspection remain.
