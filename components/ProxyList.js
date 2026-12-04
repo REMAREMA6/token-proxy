@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { logoutNow } from "@/lib/client-auth";
 
 export default function ProxyList({ initial }) {
   const [rows, setRows] = useState(initial);
@@ -10,11 +11,15 @@ export default function ProxyList({ initial }) {
 
   async function toggle(id, next) {
     setRows((r) => r.map((x) => (x.id === id ? { ...x, is_active: next } : x)));
-    await fetch(`/api/proxies/${id}`, {
+    const r = await fetch(`/api/proxies/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ is_active: next }),
     });
+    if (r.status === 401) {
+      logoutNow();
+      return;
+    }
     router.refresh();
   }
 

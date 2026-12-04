@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { logoutNow } from "@/lib/client-auth";
 
 const STEPS = [
   "Encrypting token…",
@@ -45,6 +46,10 @@ export default function NewTokenPage() {
       });
       const j = await r.json().catch(() => ({}));
       clearInterval(timer);
+      if (r.status === 401) {
+        logoutNow();
+        return;
+      }
       if (!r.ok) {
         setErr(j.error || "Could not create proxy");
         setBusy(false);

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { logoutNow } from "@/lib/client-auth";
 
 function download(filename, text) {
   const blob = new Blob([text], { type: "text/markdown" });
@@ -30,6 +31,10 @@ export default function ProxyControls({ id, name, active }) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ is_active: next }),
     });
+    if (r.status === 401) {
+      logoutNow();
+      return;
+    }
     if (r.ok) setIsActive(next);
     setBusy(false);
     router.refresh();
@@ -41,6 +46,10 @@ export default function ProxyControls({ id, name, active }) {
     const r = await fetch(`/api/proxies/${id}/regenerate`, { method: "POST" });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
+    if (r.status === 401) {
+      logoutNow();
+      return;
+    }
     if (r.ok) {
       setNewKey(j.key);
       setSkill(j.skill);
@@ -52,6 +61,10 @@ export default function ProxyControls({ id, name, active }) {
     if (!confirm("Delete this proxy and its stored token permanently?")) return;
     setBusy(true);
     const r = await fetch(`/api/proxies/${id}`, { method: "DELETE" });
+    if (r.status === 401) {
+      logoutNow();
+      return;
+    }
     if (r.ok) {
       window.location.href = "/";
       return;
