@@ -92,3 +92,11 @@ body{font-size:14px;line-height:1.6}
  .form-section{padding:16px}
  .form-actions{padding:13px 16px}
 }
+
+@media(min-width:761px) and (max-width:900px){
+ .sidebar{width:196px;padding:22px 12px 16px}
+ .main-area{margin-left:196px}
+ .page-wrap{padding:28px 18px 54px}
+ .topbar{padding:0 18px}
+ .proxy-table th:nth-child(3),.proxy-table td:nth-child(3){display:none}
+}
