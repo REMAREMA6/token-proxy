@@ -23,7 +23,7 @@ export default function AppShell({children,section="overview"}) {
    </div>
   </aside>
   <main className="main-area">
-   <header className="topbar"><div style={{display:"flex",alignItems:"center",gap:13}}><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={()=>setOpen(!open)}><Glyph name="menu"/></button><div className="crumb">Workspace <span style={{color:"var(--subtle)"}}>/</span> <strong>{active==="overview"?"Overview":active==="proxies"?"Proxies":"Request activity"}</strong></div></div><div className="topbar-right"><div className="system-status"><i/> Gateway operational</div><div className="avatar">TP</div></div></header>
+   <header className="topbar"><div style={{display:"flex",alignItems:"center",gap:13}}><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={()=>setOpen(!open)}><Glyph name="menu"/></button><div className="crumb">Workspace <span style={{color:"var(--subtle)"}}>/</span> <strong>{active==="overview"?"Overview":active==="proxies"?"Proxies":"Request activity"}</strong></div></div><div className="topbar-right"><div className="system-status"><i/> Private workspace</div><div className="avatar">TP</div></div></header>
    {children}
   </main>
  </div>;
