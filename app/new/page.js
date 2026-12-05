@@ -8,21 +8,23 @@ export default function NewTokenPage(){
  const [name,setName]=useState("");const [value,setValue]=useState("");const [host,setHost]=useState("");const [busy,setBusy]=useState(false);const [err,setErr]=useState("");const [result,setResult]=useState(null);
  async function submit(e){e.preventDefault();setBusy(true);setErr("");try{const r=await fetch("/api/proxies",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name,value,host})});const j=await r.json().catch(()=>({}));if(r.status===401){logoutNow();return;}if(!r.ok)throw new Error(j.error||"Could not create proxy.");setResult(j);}catch(e){setErr(e.message||"Network error");setBusy(false);}}
  const filename=`${(name||"proxy").replace(/[^a-z0-9]+/gi,"-")}-SKILL.md`;
- if(result)return <AppShell section="proxies"><div className="page-wrap"><div className="page-heading"><div><div className="eyebrow">Setup complete</div><h1>Your proxy is ready</h1><p>Your upstream token is stored securely. The credential below is for your agent.</p></div></div><div className="panel form-panel"><div className="form-section"><div className="key-reveal"><div className="section-title">Agent access key</div><p className="section-help">This key is shown only once. Copy it or keep the downloaded skill file in a secure location.</p><div className="keybox"><code>{result.key}</code></div></div><div className="warning-box" style={{marginTop:14}}>Treat this file as a credential. Do not commit it to a public repository or share it in plain text.</div></div><div className="form-actions"><Link href="/" className="btn btn-quiet">← Back to overview</Link><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link href={`/proxies/${result.id}`} className="btn">Open proxy</Link><button className="btn btn-primary" onClick={()=>download(filename,result.skill)}>↓ Download SKILL.md</button></div></div></div></div></AppShell>;
- return <AppShell section="proxies"><div className="page-wrap">
-  <div className="page-heading"><div><div className="eyebrow">New integration / Step 1</div><h1>Add an upstream token</h1><p>Connect an API to your workspace without giving an AI agent access to the original credential.</p></div><Link href="/" className="btn btn-quiet">← Cancel</Link></div>
-  <form className="panel form-panel" onSubmit={submit}>
-   <div className="form-section"><div className="section-title">Connection details</div><p className="section-help">Give this credential a recognizable name and specify the upstream API host.</p>
-    <div className="field"><label htmlFor="name">Connection name <span className="field-hint">Visible only in your workspace</span></label><input id="name" value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. GitHub production" required maxLength={80}/></div>
-    <div className="field"><label htmlFor="host">Upstream API host <span className="field-hint">Hostname only</span></label><input id="host" value={host} onChange={e=>setHost(e.target.value)} placeholder="api.github.com" required autoCapitalize="none" autoCorrect="off"/><p className="field-help">Requests through this proxy are locked to this host. Agents cannot redirect the proxy to another destination.</p></div>
-   </div>
-   <div className="form-section"><div className="section-title">Upstream credential</div><p className="section-help">Your original token is encrypted on the server and is never returned to the browser after creation.</p>
-    <div className="field"><label htmlFor="value">API token</label><input id="value" type="password" value={value} onChange={e=>setValue(e.target.value)} placeholder="Paste your upstream API token" required autoComplete="off"/><p className="field-help">Use a least-privilege token. You can revoke it with its provider at any time.</p></div>
-    <div className="info-callout"><span>◇</span><p><strong>Your token stays private</strong>Token Proxy encrypts the credential before storage. Your agent receives a separate proxy key and instructions file, never this original value.</p></div>
-   </div>
-   <div className="form-actions"><span className="small muted">You can pause or delete this proxy at any time.</span><button className="btn btn-primary" disabled={busy}>{busy?"Creating secure proxy…":"Create secure proxy →"}</button></div>
-   {err?<div className="form-section"><p className="error-text" role="alert">{err}</p></div>:null}
-   {busy?<div className="form-section" role="status" aria-live="polite"><div style={{display:"flex",alignItems:"center",gap:10}}><span className="loading-spinner" aria-hidden="true"/><div><div className="section-title">Creating your secure proxy</div><p className="section-help" style={{margin:"3px 0 0"}}>Keep this tab open. Your agent key will appear when setup is complete.</p></div></div></div>:null}
-  </form>
+ if(result)return <AppShell><div className="page narrow">
+  <div className="hero"><h1>Your proxy is <em>ready.</em></h1><p>Your token is stored encrypted. The key below is for your agent.</p></div>
+  <div className="card"><div className="card-body" style={{paddingTop:26}}>
+   <div className="note">This key is shown only once. Treat the key and the file like a password.</div>
+   <div className="copyline"><code>{result.key}</code></div>
+   <div className="actions"><Link href={`/proxies/${result.id}`} className="btn">Open proxy</Link><button type="button" className="btn btn-primary" onClick={()=>download(filename,result.skill)}>Download SKILL.md</button></div>
+  </div></div>
+ </div></AppShell>;
+ return <AppShell><div className="page narrow">
+  <Link href="/" className="back">← All proxies</Link>
+  <div className="hero"><h1>Add an upstream token</h1><p>Your agent gets its own key. It never sees this token.</p></div>
+  <form className="card" onSubmit={submit}><div className="card-body">
+   <div className="field"><label htmlFor="name">Connection name <span>Only you see it</span></label><input id="name" value={name} onChange={e=>setName(e.target.value)} placeholder="GitHub production" required maxLength={80}/></div>
+   <div className="field"><label htmlFor="host">Upstream API host <span>Hostname only</span></label><input id="host" value={host} onChange={e=>setHost(e.target.value)} placeholder="api.github.com" required autoCapitalize="none" autoCorrect="off"/><p>The proxy can only send requests to this host.</p></div>
+   <div className="field"><label htmlFor="value">API token</label><input id="value" type="password" value={value} onChange={e=>setValue(e.target.value)} placeholder="Paste your token" required autoComplete="off"/><p>Encrypted on the server. Give it only the permissions your agent needs.</p></div>
+   {err?<p className="error-text" role="alert">{err}</p>:null}
+   <div className="actions"><span className="muted" role="status">{busy?"Keep this tab open.":"You can pause or delete it any time."}</span><button className="btn btn-primary" disabled={busy}>{busy?"Creating…":"Create proxy"}</button></div>
+  </div></form>
  </div></AppShell>;
 }
