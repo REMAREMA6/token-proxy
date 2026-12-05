@@ -5,18 +5,23 @@ import {useRouter} from "next/navigation";
 import {logoutNow} from "@/lib/client-auth";
 
 export default function ProxyList({initial=[]}) {
- const [rows,setRows]=useState(initial); const [busy,setBusy]=useState(null); const router=useRouter();
+ const [rows,setRows]=useState(initial); const [busy,setBusy]=useState(null); const [error,setError]=useState(""); const router=useRouter();
  async function toggle(id,next){
-  setBusy(id); const previous=rows; setRows(r=>r.map(x=>x.id===id?{...x,is_active:next}:x));
+  setBusy(id); setError(""); const previous=rows; setRows(r=>r.map(x=>x.id===id?{...x,is_active:next}:x));
   try{const r=await fetch(`/api/proxies/${id}`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({is_active:next})});
-   if(r.status===401){logoutNow();return;} if(!r.ok)throw new Error("Could not update proxy"); router.refresh();
-  }catch{setRows(previous);}finally{setBusy(null);}
+   if(r.status===401){logoutNow();return;} if(!r.ok)throw new Error(); router.refresh();
+  }catch{setRows(previous);setError("Could not update the proxy. Try again.");}finally{setBusy(null);}
  }
- if(!rows.length)return <div className="empty-state"><div className="empty-icon">⌁</div><h3>Your first proxy starts here</h3><p>Add an upstream API token to create a secure endpoint and an agent-ready SKILL.md file.</p><Link className="btn btn-primary" href="/new">＋ Create your first proxy</Link></div>;
- return <div style={{overflowX:"auto"}}><table className="proxy-table"><thead><tr><th>Proxy</th><th>Status</th><th>Created</th><th>Manage</th></tr></thead><tbody>{rows.map(p=><tr key={p.id}>
-  <td><Link href={`/proxies/${p.id}`}><div className="proxy-name">{p.name}</div><div className="proxy-host">{p.host}</div></Link></td>
-  <td><span className={"status-pill"+(p.is_active?"":" off")}><i/>{p.is_active?"Active":"Disabled"}</span></td>
-  <td className="muted small">{new Date(p.created_at).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}</td>
-  <td><div style={{display:"flex",gap:7,alignItems:"center"}}><button className="btn btn-quiet" style={{padding:"6px 9px",fontSize:9}} disabled={busy===p.id} onClick={()=>toggle(p.id,!p.is_active)}>{busy===p.id?"Saving…":p.is_active?"Pause":"Enable"}</button><Link className="table-action" href={`/proxies/${p.id}`}>Open ↗</Link></div></td>
- </tr>)}</tbody></table></div>;
+ if(!rows.length)return <div className="card empty"><h3>Your first proxy starts here</h3><p>Add an API token to get a safe address and a SKILL.md file for your agent.</p><Link className="btn btn-primary" href="/new">Create your first proxy</Link></div>;
+ return <>
+  {error?<p className="error-text" role="alert">{error}</p>:null}
+  <div className="card">{rows.map(p=>{const max=Math.max(1,...p.days);const total=p.days.reduce((a,b)=>a+b,0);return <div className="row" key={p.id}>
+   <Link className="who" href={`/proxies/${p.id}`}><span className="avatar" aria-hidden="true">{p.name.slice(0,1)}</span><div><h3>{p.name}</h3><code>{p.host}</code></div></Link>
+   <div className={"spark"+(p.is_active?"":" off")} role="img" aria-label={`Requests per day, oldest first: ${p.days.join(", ")}`}>{p.days.map((n,i)=><i key={i} style={{height:`${n/max*100}%`}}/>)}</div>
+   <div className="metric"><small>Requests, 7 days</small><strong>{total.toLocaleString("en-US")}</strong></div>
+   <div className="metric"><small>Last request</small><strong>{p.last}</strong></div>
+   <button type="button" className="switch" role="switch" aria-checked={p.is_active} aria-label={`${p.name} access`} disabled={busy===p.id} onClick={()=>toggle(p.id,!p.is_active)}><i/>{p.is_active?"On":"Paused"}</button>
+   <Link className="go" href={`/proxies/${p.id}`} aria-label={`Open ${p.name}`}>→</Link>
+  </div>;})}</div>
+ </>;
 }

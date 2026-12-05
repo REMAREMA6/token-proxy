@@ -47,11 +47,10 @@ test("token setup renders inside the responsive workspace shell",async({page},te
  const formValid=await page.locator("form").evaluate(form=>form.checkValidity());
  expect(formValid).toBe(false);
  if(testInfo.project.name==="chromium-mobile"){
-  await expect(page.locator(".mobile-menu")).toBeVisible();
-  await page.locator(".mobile-menu").click();
+  await page.getByRole("button",{name:"Menu"}).click();
   await expect(page.getByRole("navigation",{name:"Main navigation"})).toBeVisible();
-  await page.locator(".sidebar-close").click();
-  await expect(page.locator(".sidebar")).not.toHaveClass(/open/);
+  await page.getByRole("button",{name:"Close"}).click();
+  await expect(page.getByRole("navigation",{name:"Main navigation"})).toBeHidden();
  }
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
  expect(overflow).toBe(false);
@@ -71,10 +70,10 @@ test("unauthenticated visitors are sent to authentication",async({page})=>{
 test("authenticated dashboard renders with isolated fixture data",async({page},testInfo)=>{
  await addFixtureSession(page);
  await page.goto("/");
- await expect(page.getByRole("heading",{name:"Your credential gateway"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:/your agents get access/i})).toBeVisible();
  await expect(page.getByText("GitHub production")).toBeVisible();
- await expect(page.getByText("api.github.com")).toBeVisible();
- await expect(page.getByText("Protected")).toBeVisible();
+ await expect(page.getByText("api.github.com",{exact:true})).toBeVisible();
+ await expect(page.getByRole("switch",{name:"GitHub production access"})).toHaveAttribute("aria-checked","true");
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
  expect(overflow).toBe(false);
  await captureAndValidate(page,"dashboard-"+testInfo.project.name);
@@ -91,3 +90,14 @@ test("proxy detail renders endpoint, key history and request activity",async({pa
  expect(overflow).toBe(false);
  await captureAndValidate(page,"proxy-detail-"+testInfo.project.name);
 });
+
+for(const [url,heading] of [["/activity","Activity"],["/how",/how it works/i]]){
+ test(`${url} renders without horizontal overflow`,async({page},testInfo)=>{
+  await addFixtureSession(page);
+  await page.goto(url);
+  await expect(page.getByRole("heading",{level:1,name:heading})).toBeVisible();
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
+  expect(overflow).toBe(false);
+  await captureAndValidate(page,url.slice(1)+"-"+testInfo.project.name);
+ });
+}
