@@ -1,0 +1,49 @@
+# syntax=docker/dockerfile:1
+
+# ---- gh CLI (separate stage so curl does not stay in the runtime image) ----
+FROM debian:bookworm-slim AS gh
+ARG GH_VERSION=2.106.1
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates \
+ && curl -fsSL -o /tmp/gh.tgz \
+      "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" \
+ && tar -xzf /tmp/gh.tgz -C /tmp \
+ && mv "/tmp/gh_${GH_VERSION}_linux_amd64/bin/gh" /usr/local/bin/gh \
+ && /usr/local/bin/gh --version
+
+# ---- dependencies ----
+FROM node:22-bookworm-slim AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# ---- build ----
+FROM node:22-bookworm-slim AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+# Build-time only. These are dummy values; the runner stage does not inherit them.
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV DATABASE_URL=postgresql://ci:ci@localhost:5432/ci
+ENV MASTER_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+ENV SESSION_SECRET=build-only-not-a-secret
+RUN npm run build
+
+# ---- runtime ----
+FROM node:22-bookworm-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=10000
+ENV HOSTNAME=0.0.0.0
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openssh-client ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY --from=gh /usr/local/bin/gh /usr/local/bin/gh
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+
+EXPOSE 10000
+CMD ["node", "server.js"]
