@@ -79,3 +79,33 @@ The relay design above does not change: only the machine behind `codespace_run` 
 - `main` already contains the first version of `/api/mcp` (single-proxy, read-only by default). It is replaced by step 3.
 - Delete branch `test/vercel-ssh-check`.
 - Do not store real tokens, proxy keys, `DATABASE_URL`, `MASTER_KEY` or `SESSION_SECRET` in this repo.
+
+## 10. One repo, no Vercel (owner directive, 2026-12-06)
+
+The owner wants the two apps in **one GitHub repo**, and Vercel retired. Render is the only
+host. This section records the decision; it does not change the build order above.
+
+### One repo
+
+- **Proposed default:** `REMAREMA6/token-proxy` stays as the single repo. It already has the
+  CI workflow and is the Render target.
+- The old vault app goes in as a **branch** named `vault` in that repo. Branches may have
+  unrelated histories; that is fine.
+- After the `vault` branch is pushed, **archive** the old `REMAREMA6/vault` repo. Do not
+  delete it — its history stays readable.
+- Renaming `token-proxy` to a neutral name is optional and not required for this step.
+
+### Vercel retirement
+
+- Remove both Vercel projects: `token-proxy` and `vault`.
+- Do this **after** the Render Docker deploy is live and verified. Deleting first takes the
+  live proxy down.
+- Point the domains at Render and confirm they answer before deleting the Vercel projects.
+- The vault app is archived, not redeployed. If it must stay live, add it as a second Render
+  service; do not keep Vercel for it.
+
+### Order
+
+1. Finish the Render Docker deploy and verify the proxy (sections 1–7).
+2. Push the vault app as branch `vault` into the single repo; archive the old `vault` repo.
+3. Delete both Vercel projects.
