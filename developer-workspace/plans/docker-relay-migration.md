@@ -109,3 +109,14 @@ host. This section records the decision; it does not change the build order abov
 1. Finish the Render Docker deploy and verify the proxy (sections 1–7).
 2. Push the vault app as branch `vault` into the single repo; archive the old `vault` repo.
 3. Delete both Vercel projects.
+
+### Status (2026-12-06)
+
+- Render Docker web service is **live**: `token-proxy-wb30.onrender.com`
+  (`srv-dcao07nlk1mc73ava650`, free plan, Ohio, health check `/login`).
+- Smoke test passed on Render: signup, create proxy, delete proxy. Test user removed by exact
+  email; existing users and proxies untouched.
+- `vault` app preserved as branch `vault`; old `REMAREMA6/vault` repo archived.
+- Vercel projects `token-proxy` and `vault` deleted. Their old URLs now return 404.
+- `christian-amenofis` Vercel project was left in place; it is outside this directive.
+- Render is now the only host for these two apps.
