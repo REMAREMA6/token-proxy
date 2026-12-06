@@ -120,3 +120,8 @@ host. This section records the decision; it does not change the build order abov
 - Vercel projects `token-proxy` and `vault` deleted. Their old URLs now return 404.
 - `christian-amenofis` Vercel project was left in place; it is outside this directive.
 - Render is now the only host for these two apps.
+- `d94a205` fixes public URLs behind Render's proxy. The logout redirect and generated skill
+  URLs now use `x-forwarded-host`/`x-forwarded-proto` instead of the container's
+  `0.0.0.0:10000` address. Verified live: `/` ends at
+  `https://token-proxy-wb30.onrender.com/login`, and a created proxy's skill URL uses the
+  public host.
