@@ -70,6 +70,19 @@ vercel --prod
 Set the three env vars in the Vercel project. Deployment protection must be off, or agents
 cannot reach the proxy.
 
+## MCP endpoint (optional)
+
+`/api/mcp` lets an AI client (for example Claude, as a custom connector) use one of your
+proxies as a tool, without ever seeing the real token or the proxy key.
+
+- One tool: `proxy_request` (method + path). Read-only (GET/HEAD) unless `MCP_ALLOW_WRITE=true`.
+- Locked by `MCP_SECRET`. Send it as `Authorization: Bearer <secret>` or `?key=<secret>`.
+- Calls your own proxy at `/p/<MCP_PROXY_ID>/...` using `MCP_PROXY_KEY`, so logs, rate
+  limits and the on/off switch still apply.
+
+Set these in Vercel: `MCP_SECRET`, `MCP_PROXY_ID`, `MCP_PROXY_KEY` (see `.env.example`).
+Then add `https://<your-site>/api/mcp?key=<MCP_SECRET>` as a custom connector.
+
 ## Legacy
 
 `legacy/` holds the earlier single-token vault (plain HTML + one serverless function). The
