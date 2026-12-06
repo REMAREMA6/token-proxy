@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { publicOrigin } from "@/lib/origin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -116,7 +117,7 @@ async function callProxy(args, req) {
     return textResult("Bad path. It must start with '/' and stay on the configured host.", true);
   }
 
-  const base = (process.env.MCP_PROXY_BASE || new URL(req.url).origin).replace(/\/+$/, "");
+  const base = (process.env.MCP_PROXY_BASE || publicOrigin(req)).replace(/\/+$/, "");
   const url = `${base}/p/${encodeURIComponent(proxyId)}${path}`;
 
   const headers = {

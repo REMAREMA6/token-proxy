@@ -1,4 +1,5 @@
 import { clearSessionCookie } from "@/lib/auth";
+import { publicOrigin } from "@/lib/origin";
 
 export const runtime = "nodejs";
 
@@ -11,8 +12,7 @@ export async function POST() {
 // send the browser to the login page instead of leaving it looking signed in.
 export async function GET(req) {
   await clearSessionCookie();
-  const url = new URL(req.url);
-  const next = url.searchParams.get("next") || "/login";
+  const next = new URL(req.url).searchParams.get("next") || "/login";
   const dest = next.startsWith("/") ? next : "/login";
-  return Response.redirect(new URL(dest, url.origin), 303);
+  return Response.redirect(new URL(dest, publicOrigin(req)), 303);
 }

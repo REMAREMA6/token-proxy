@@ -3,6 +3,7 @@ import { currentUser, clearSessionCookie } from "@/lib/auth";
 import { generateProxyKey, hashProxyKey, keyPrefix } from "@/lib/proxykey";
 import { hex } from "@/lib/crypto";
 import { buildSkill } from "@/lib/skill";
+import { publicOrigin } from "@/lib/origin";
 
 export const runtime = "nodejs";
 
@@ -33,7 +34,7 @@ export async function POST(req, ctx) {
     VALUES (${proxy.id}, ${hex(hashProxyKey(key))}::bytea, ${keyPrefix(key)})
   `;
 
-  const origin = new URL(req.url).origin;
+  const origin = publicOrigin(req);
   const skill = buildSkill({
     name: proxy.name,
     host: proxy.host,
