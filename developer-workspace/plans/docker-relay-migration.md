@@ -125,3 +125,17 @@ host. This section records the decision; it does not change the build order abov
   `0.0.0.0:10000` address. Verified live: `/` ends at
   `https://token-proxy-wb30.onrender.com/login`, and a created proxy's skill URL uses the
   public host.
+
+### Status (2026-12-07): MCP reworked (plan step 3 and 6)
+
+- `/api/mcp` now works for **any** proxy. The tool `proxy_request` takes `proxy_id`,
+  `proxy_key`, `method`, `path`, `body`. The old env vars (`MCP_SECRET`, `MCP_PROXY_ID`,
+  `MCP_PROXY_KEY`, `MCP_ALLOW_WRITE`) are gone. The proxy key is the lock. Write methods are
+  allowed because text to speech needs POST.
+- The MCP only calls this site's own proxy (`127.0.0.1:$PORT`). The target is never built
+  from request headers. It does not know the services behind the proxy.
+- Binary responses are not returned through the MCP. Text is cut at 60,000 characters.
+- The generated `SKILL.md` has a new section that explains the MCP route.
+- Tested locally against a fake proxy. **Not yet tested live on Render**: that needs the branch
+  merged, then the connector added in Claude.
+- Still not built: the Codespace command tool (step 4) and background jobs (step 5).

@@ -73,18 +73,26 @@ git push origin main
 Set the three env vars on the Render service (`DATABASE_URL`, `MASTER_KEY`,
 `SESSION_SECRET`). Point your own domain at the service if you want a shorter URL.
 
-## MCP endpoint (optional)
+## MCP endpoint
 
-`/api/mcp` lets an AI client (for example Claude, as a custom connector) use one of your
-proxies as a tool, without ever seeing the real token or the proxy key.
+`/api/mcp` lets an AI client that cannot reach this site directly (for example Claude in its
+sandbox) use any of your proxies. Add `https://<your-site>/api/mcp` as a custom connector.
 
-- One tool: `proxy_request` (method + path). Read-only (GET/HEAD) unless `MCP_ALLOW_WRITE=true`.
-- Locked by `MCP_SECRET`. Send it as `Authorization: Bearer <secret>` or `?key=<secret>`.
-- Calls your own proxy at `/p/<MCP_PROXY_ID>/...` using `MCP_PROXY_KEY`, so logs, rate
-  limits and the on/off switch still apply.
+```
+AI  ->  /api/mcp  ->  your proxy (/p/<proxy_id>/...)  ->  GitHub / Inworld / any service
+```
 
-Set these on the Render service: `MCP_SECRET`, `MCP_PROXY_ID`, `MCP_PROXY_KEY` (see
-`.env.example`). Then add `https://<your-site>/api/mcp?key=<MCP_SECRET>` as a custom connector.
+- One tool: `proxy_request` with `proxy_id`, `proxy_key`, `method`, `path` and an optional
+  `body`. The id and key come from the proxy's `SKILL.md`.
+- The MCP only calls this site's own proxy. It knows nothing about the services behind it.
+  The real token is still added by the proxy, and the proxy's key check, on/off switch,
+  rate limit and request log all still apply.
+- The proxy key is the only lock. There is no separate MCP password and no env vars to set.
+- It always calls its own container (`127.0.0.1:$PORT`), never an address taken from request
+  headers. `MCP_PROXY_BASE` can override that for testing.
+- Replies are text only. Binary responses (audio, images) are not returned, and text over
+  60,000 characters is cut.
+- The generated `SKILL.md` explains this route to the AI.
 
 ## Legacy
 
