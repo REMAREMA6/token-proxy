@@ -5,7 +5,7 @@ Repo: https://github.com/REMAREMA6/vault
 Database: Neon project `crimson-night-80043905` (aws-us-east-2)
 
 ## Built
-- Next.js 15 app (App Router), deployed on Vercel.
+- Next.js 15 app (App Router), deployed on Render (Docker web service).
 - Auth: email + password, bcrypt cost 12, signed httpOnly session cookie.
 - Add token: name + value + host; steps animation; returns proxy key once + SKILL.md.
 - Proxy endpoint `/p/<id>/<path>`: host locked, key hash compare, off/on, rate limit,
@@ -24,7 +24,7 @@ Database: Neon project `crimson-night-80043905` (aws-us-east-2)
 - delete → proxy 404.
 - cross-user manage → 404; no-auth → 401.
 - DB inspect: ciphertext has no plaintext marker; nonce 12B, tag 16B, DEK 60B, hash 32B.
-- Vercel deployment protection disabled (required for agents to reach the proxy).
+- Render service is public (required for agents to reach the proxy).
 
 ## Test token note
 Used the owner's codespaces token for the live GitHub call; test proxies/users were
@@ -35,5 +35,6 @@ still recommended for future tests.
 - Response size not capped (request is).
 - No streaming pass-through (responses are buffered) — spec allows skipping.
 - Rate limit is DB-count based (120/min per proxy); fine for v1.
-- MASTER_KEY lives in Vercel env as a Secret; no KMS yet (spec allows env for now).
-- Old simple vault preserved under `legacy/`; still deployed separately at vault-zeta-puce.
+- MASTER_KEY lives in the Render service env; no KMS yet (spec allows env for now).
+- Old simple vault preserved under `legacy/`; branch `vault` in this repo (the separate
+  Vercel-hosted copy is archived).

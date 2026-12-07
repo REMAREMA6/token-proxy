@@ -18,4 +18,4 @@
 
 ## Not covered
 - The repo has no automated tests yet, so CI gates lint + build only.
-- CI does not start the app or query the database; Vercel handles deployment.
+- CI does not start the app or query the database; Render deploys it from `main`.
