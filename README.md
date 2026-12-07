@@ -9,14 +9,14 @@ The proxy swaps in the real token on the server and forwards the request. **The 
 never sees the real token.** The user can switch a proxy off/on and regenerate its key at
 any time; the real token is never touched.
 
-Live: https://token-proxy-two.vercel.app
+Live: https://token-proxy-wb30.onrender.com
 
 ## How it works
 
 - The user signs up, adds a token, and names its host (e.g. `api.github.com`).
 - The token is encrypted with AES-256-GCM envelope encryption and stored in Neon Postgres.
 - A proxy key (`px_live_…`) is generated and shown once. Only its SHA-256 hash is stored.
-- The agent calls `https://token-proxy-two.vercel.app/p/<proxy_id>/<path>` with
+- The agent calls `https://token-proxy-wb30.onrender.com/p/<proxy_id>/<path>` with
   `Authorization: Bearer <proxy key>`. The proxy forwards to `https://<host>/<path>` with
   the real token attached, and returns the response.
 - The proxy is **locked to one host**. Nothing the agent sends can change the target host.
@@ -63,12 +63,15 @@ Schema lives in `scripts/schema.sql`.
 
 ## Deploy
 
+Hosted on Render as a Docker web service (free plan, Ohio). Push to `main`; the Dockerfile
+builds the Next standalone image and Render redeploys automatically.
+
 ```bash
-vercel --prod
+git push origin main
 ```
 
-Set the three env vars in the Vercel project. Deployment protection must be off, or agents
-cannot reach the proxy.
+Set the three env vars on the Render service (`DATABASE_URL`, `MASTER_KEY`,
+`SESSION_SECRET`). Point your own domain at the service if you want a shorter URL.
 
 ## MCP endpoint (optional)
 
@@ -80,8 +83,8 @@ proxies as a tool, without ever seeing the real token or the proxy key.
 - Calls your own proxy at `/p/<MCP_PROXY_ID>/...` using `MCP_PROXY_KEY`, so logs, rate
   limits and the on/off switch still apply.
 
-Set these in Vercel: `MCP_SECRET`, `MCP_PROXY_ID`, `MCP_PROXY_KEY` (see `.env.example`).
-Then add `https://<your-site>/api/mcp?key=<MCP_SECRET>` as a custom connector.
+Set these on the Render service: `MCP_SECRET`, `MCP_PROXY_ID`, `MCP_PROXY_KEY` (see
+`.env.example`). Then add `https://<your-site>/api/mcp?key=<MCP_SECRET>` as a custom connector.
 
 ## Legacy
 

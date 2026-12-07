@@ -1,6 +1,6 @@
 # token proxy — build report
 
-Live: https://token-proxy-two.vercel.app (deployment: token-proxy-8we4u643i-rema6rema6.vercel.app)
+Live: https://token-proxy-wb30.onrender.com (Render Docker web service; Vercel projects deleted 2026-12-06)
 Repo: https://github.com/REMAREMA6/vault
 Database: Neon project `crimson-night-80043905` (aws-us-east-2)
 
