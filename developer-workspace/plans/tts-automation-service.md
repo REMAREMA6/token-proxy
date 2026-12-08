@@ -34,6 +34,39 @@ download one file, give it to Claude.
 - **No GitHub Actions for this service.** The work runs in the Codespace. The Docker container is only a relay.
 - **Audio does not come back through the chat.** It is saved to the user's Google Drive.
 - **Keep it simple.** No clever extras. Each step below must be small and testable.
+- **Only one skill file is active per service.** Generating a new file makes the previous one invalid at once.
+  This holds for every kind of service (see section 2a). The reason: users forget where they uploaded the first
+  file. A new file must never leave an old working copy lying around in some old chat or project.
+
+## 2a. Kinds of service, and the one-active-file rule
+
+There are two kinds of service. The names are working names and can be changed.
+
+| Kind | What it is | Example | Proxies it owns |
+|---|---|---|---|
+| **Direct service** | The user talks straight to one API through one proxy. No Codespace. | "Use Inworld on its own": test a voice, make a short sample | one |
+| **Workbench service** | The Codespace is the base and one or more other proxies are used from inside it. | "TTS automation": Codespace + Inworld + Google Drive | several (three for TTS) |
+
+The rule for both kinds: **a service has exactly one active skill file.**
+
+How it works:
+
+- A skill file contains proxy keys. Generating a new file **rotates the keys of every proxy that belongs to that
+  service**, which revokes the old keys. The old file stops working because its keys are dead. No separate "is this
+  file valid" check is needed.
+- For a Direct service this rotates one key. For a Workbench service it rotates all of its proxies' keys together.
+- The rotation is done in **one database transaction**. A file is either fully new or the old one is still fully
+  valid. There is never a half-valid state.
+- Every file carries a small header: service name, a generation number and the creation time. Claude and the user can
+  see which file is the current one. The service page shows "Current file: number N, created <time>. Older files no
+  longer work."
+- The MCP address does not change when a file is regenerated. Only the keys change.
+- A proxy belongs to **one** service. If the user wants the same token in a second service, the form creates a second,
+  separate proxy for it. This keeps the rule clean, because rotating one service's keys can never break another
+  service.
+- Switching a proxy off still works on its own. It makes that key useless without generating anything.
+- The page tells the user in plain words: "Lost your old file? Generate a new one. The old one stops working
+  immediately."
 
 ## 3. The three tokens
 
@@ -158,6 +191,8 @@ merged only after the owner approves.
 - The proxy keys are shown only once when they are created and only their hash is stored, so the skill is built
   at the moment the proxies are created. After that, "Regenerate service file" creates new keys (revoking the old
   ones) and builds a fresh file.
+- Generating a file follows the one-active-file rule in section 2a: it rotates the keys of all the service's proxies in
+  one transaction, stamps the file with the service name, generation number and time, and returns the new file once.
 - The skill tells Claude: test the voice with a short sample first; use the Codespace for the real job; never print a
   key; stop and tell the user on a 401 or "switched off"; do not retry in a loop.
 - Test: give the file to a fresh Claude with the MCP connected and ask for one sentence of audio. It must reach Drive
@@ -167,6 +202,11 @@ merged only after the owner approves.
 - Switching any one of the three proxies off must make the job fail with a clear message.
 - Regenerating a key must make the old file stop working at once.
 - "Regenerate service file" must produce a new file that works.
+- One active file per service: generate a file twice. The first file's keys must be refused and the second file's
+  keys must work. Do this for a Direct service and for a Workbench service. In the Workbench case, check that every
+  one of the old keys is refused, not just one.
+- Check that the rotation is all or nothing: if it fails halfway, the old file must still work completely.
+- Check that rotating one service's keys does not affect another service.
 - Test each of these by hand and write the results in a report under `developer-workspace/reports/`.
 
 ### Step 8. Documentation
@@ -200,6 +240,10 @@ merged only after the owner approves.
    single file placed by Claude, to keep it simple.
 4. If the Drive upload fails, where does the audio stay? Proposal: keep it in the Codespace, tell the user the file
    path, and let them retry the upload.
+5. Names for the two kinds of service. Working names are "Direct service" and "Workbench service". Pick the final
+   names before the service page is built, because they appear in the interface.
+6. Should a user be able to move a proxy from one service to another? Proposal: no. Keep it simple and create a new
+   proxy instead, so each service owns its own.
 
 ## 9. After this service
 
