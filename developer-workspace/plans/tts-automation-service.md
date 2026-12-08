@@ -1,0 +1,207 @@
+# TTS automation service: plan
+
+Status: PLAN. Nothing in this file is built yet. Written 2026-12-08 from a conversation with the owner (Victor).
+Read `AGENTS.md` first. Its rules (never delete real user data, never log or commit secrets) apply to everything below.
+This plan builds on `docker-relay-migration.md`. Where the two differ, this file records the newer owner decisions.
+
+## 1. The idea in plain words
+
+Some people want to make audio with Inworld AI but have no PC. The token proxy already hides their real tokens.
+We add a **service** to the website: "TTS automation". A service is a **guide plus a generated skill file**. It is
+not a place that stores tokens.
+
+The person opens the site, picks the service, and follows it:
+
+1. The site tells them which three tokens they need and where to get each one.
+2. They paste the tokens in. The site makes one proxy per token, exactly like today.
+3. The site generates **one `SKILL.md` with everything inside it**: addresses, proxy ids, proxy keys, the MCP
+   address, the steps to connect the MCP to their own Claude, and the instructions for the job.
+4. They give the file to Claude. Claude then turns any text they ask for into audio and saves it in their Google Drive.
+
+Users are not technical. They should never have to save a key or edit a file. Open the site, paste three tokens,
+download one file, give it to Claude.
+
+## 2. Owner decisions (2026-12-08) - these are fixed
+
+- **Services hold no tokens.** A service explains the how. The tokens live in individual proxies.
+- **All proxies stay individual.** One proxy per token, each with its own id, key and on/off switch. Nothing merged.
+- **The Codespace is the workbench.** Every job runs inside the user's GitHub Codespace. Each service adds one more
+  thing to it: Codespace + Inworld makes audio, Codespace + Google Drive saves it, Codespace + FFmpeg edits video.
+- **Everything is inside the generated skill file**, including the proxy keys. Users must not have to paste or store
+  keys themselves.
+- **The off switch is the safety.** Turning a proxy off makes its key useless at once. Regenerating a key revokes
+  the old one, and the service then produces a fresh skill file with the new keys.
+- **No GitHub Actions for this service.** The work runs in the Codespace. The Docker container is only a relay.
+- **Audio does not come back through the chat.** It is saved to the user's Google Drive.
+- **Keep it simple.** No clever extras. Each step below must be small and testable.
+
+## 3. The three tokens
+
+| # | Token | Used by | For what |
+|---|---|---|---|
+| 1 | GitHub token with the `codespace` scope | the Docker container on Render | connect to the user's Codespace with `gh codespace ssh` and run commands |
+| 2 | Inworld API token | the job inside the Codespace (through the Inworld proxy) | generate the audio |
+| 3 | Google refresh token (plus the Google app's client id and secret) | the job inside the Codespace (through the Drive proxy) | upload the finished audio to the user's Drive |
+
+Notes:
+
+- The Codespace already has its own GitHub login inside it, so token 1 is the only GitHub token needed. Nothing GitHub
+  related is copied into the Codespace.
+- The real tokens never enter the Codespace. The Codespace script calls the proxy addresses with proxy keys.
+  This keeps the promise that the AI never sees a real token.
+- The proxy key that goes into the skill file is not a real token. It can be switched off or replaced at any time.
+
+## 4. How one job runs
+
+1. The user asks Claude: "Turn this text into audio" (any text, any voice).
+2. Claude sends one request through the MCP to the container on Render, naming the Codespace proxy.
+3. The container checks the proxy key and the on/off switch, decrypts the GitHub token in memory, and runs
+   `gh codespace ssh -c <codespace> -- '<command>'`. If the Codespace is shut down, it starts it first.
+4. Inside the Codespace the job script splits the text into chunks and sends each chunk to the **Inworld proxy**.
+   It joins the audio into one file.
+5. The script sends the file to the **Drive proxy**, which uploads it to the user's chosen Drive folder.
+6. The job writes a short result note (success or error, file name, Drive link) so Claude can read it and report back.
+7. For long jobs the script runs in the background and Claude polls for the result (see step 5 in section 6).
+
+## 4a. What exists today and what is missing
+
+| Piece | State |
+|---|---|
+| Proxy for any API host, key check, on/off, regenerate key, logs | built |
+| Docker image on Render with `gh` and `openssh-client` | built (Dockerfile) |
+| MCP endpoint with one tool, `proxy_request`, for any proxy | built, 2026-12-07 |
+| Generated per-proxy `SKILL.md` (`lib/skill.js`) | built |
+| MCP tool that runs a command in a Codespace | **not built** |
+| Background jobs and a status call | **not built** |
+| Google refresh handling in the proxy | **not built** (see step 1) |
+| Service page and the generated service skill | **not built** |
+| The audio job script | **not built** |
+
+Observed 2026-12-08: a Drive proxy returned `401 invalid authentication credentials` from Google. The likely cause is
+that the proxy forwards a stored access token as it is and never refreshes it, so the token expired. Confirm in the
+proxy's logs before building step 1.
+
+## 5. Safety rules for the whole service
+
+- The command tool is a remote shell on someone's Codespace. Treat its lock as security-critical.
+- The lock is the proxy key of the Codespace proxy, plus the on/off switch. A user can only reach the Codespace behind
+  their own proxy. Cross-user access returns 404, like the rest of the app.
+- Never log real tokens, proxy keys, command output or full commands. Log: time, proxy id, Codespace name, command
+  length, exit status, duration.
+- Pass the GitHub token to `gh` only through the `GH_TOKEN` environment variable of that one process. Never put it on
+  a command line, in a log or in an error message. Build the process with an argument array, not a shell string.
+- Cap command time and output size. Rate limit per proxy.
+- Always set `idle_timeout_minutes` and `retention_period_minutes` on any Codespace the service creates, and never
+  delete a Codespace the service did not create.
+- The generated skill file contains proxy keys. Tell the user plainly to treat it like a password and where the
+  off switch is. A leaked file can be killed by switching the proxy off.
+- No real token, proxy key, `DATABASE_URL`, `MASTER_KEY` or `SESSION_SECRET` is ever stored in this repo, in a test,
+  or in a plan file.
+
+## 6. Build steps, in order
+
+Each step ends with a test. Do not start the next step before the test passes. Every change goes on a branch and is
+merged only after the owner approves.
+
+### Step 1. Google refresh handling in the proxy
+- Add a token kind for Google: the user stores the refresh token, client id and client secret. All are encrypted
+  the same way as any token (AES-256-GCM envelope, `MASTER_KEY` from env).
+- Before forwarding a request, the proxy exchanges the refresh token for a short-lived access token (about one hour),
+  keeps it in memory until shortly before it expires, and attaches it. The refresh token and the client secret never
+  leave the server.
+- If Google rejects the refresh, return a clear error that names the cause (revoked or invalid refresh token). Do not
+  retry in a loop.
+- Test: with a test refresh token, a Drive call succeeds, then still succeeds after the access token has expired.
+  The existing Drive proxy 401 is fixed.
+
+### Step 2. The Codespace command tool in the MCP
+- Add a second MCP tool, for example `codespace_run`. Inputs: the Codespace proxy id and key, the Codespace name
+  (optional when the user has only one), and the command.
+- The tool checks the key and the on/off switch, decrypts the GitHub token for the length of one command, starts
+  the Codespace if needed, runs `gh codespace ssh`, and returns exit status and capped output.
+- Follow every rule in section 5.
+- Test, in this order: `echo hello`; a command that fails (check the exit status comes back); a key that is wrong or
+  switched off (must be refused); a very long output (must be cut); another user's proxy id (must return 404).
+
+### Step 3. Long jobs
+- A single web request cannot wait for hours. Text to speech with a big text can take a long time.
+- Add a way to start a job in the background inside the Codespace (for example `nohup ... &`), write its log and a
+  result file, and return a job id at once.
+- Add a status call (for example `codespace_job_status`) that returns running, finished or failed, and the end of
+  the log. Claude polls it.
+- Test: start a job that sleeps, poll it until finished, and check that a failed job reports failure.
+
+### Step 4. The audio job script
+- A small tested script that Claude places in the Codespace and runs. It does these things:
+  1. take text, a voice name and a format (mp3 or wav);
+  2. split the text into chunks that fit Inworld's limit (check the limit in Inworld's current documentation before
+     writing this);
+  3. call the Inworld proxy for each chunk and join the audio;
+  4. upload the result to the Drive proxy, into the folder the user named;
+  5. write the result note.
+- The script reads proxy addresses and keys from a small file that Claude creates from the skill. The file is
+  created in the Codespace, kept out of git (add it to `.gitignore`) and never printed.
+- Test: a one-sentence sample, then a one-minute text, then a text large enough to need several chunks. Check the
+  audio is in Drive each time.
+
+### Step 5. The service page on the site
+- A "Services" area with the first card "TTS automation".
+- A guided form that asks for the three tokens, one at a time, each with a short "where to get this token" help text
+  that names the exact permissions to choose (`codespace` scope only for GitHub).
+- Before creating anything, test each token with one harmless call and show a clear message if it fails.
+- On success, create the three individual proxies exactly as the normal flow does.
+- Show the three proxies grouped on one page, each with its own on/off switch, plus one "switch all off" button.
+
+### Step 6. The generated service skill
+- Generate one `SKILL.md` that contains everything: the three proxy ids and keys, the MCP address, how to add the
+  MCP to Claude as a custom connector, how to run a job, how to read the result, how to switch things off.
+- The proxy keys are shown only once when they are created and only their hash is stored, so the skill is built
+  at the moment the proxies are created. After that, "Regenerate service file" creates new keys (revoking the old
+  ones) and builds a fresh file.
+- The skill tells Claude: test the voice with a short sample first; use the Codespace for the real job; never print a
+  key; stop and tell the user on a 401 or "switched off"; do not retry in a loop.
+- Test: give the file to a fresh Claude with the MCP connected and ask for one sentence of audio. It must reach Drive
+  with no help from the owner.
+
+### Step 7. Off, on and regenerate
+- Switching any one of the three proxies off must make the job fail with a clear message.
+- Regenerating a key must make the old file stop working at once.
+- "Regenerate service file" must produce a new file that works.
+- Test each of these by hand and write the results in a report under `developer-workspace/reports/`.
+
+### Step 8. Documentation
+- Update `README.md` (new MCP tool, new service page).
+- Update the plan statuses here and in `docker-relay-migration.md` as each step finishes.
+- Add a short user guide on the site's "how" page.
+
+## 7. Limits and risks
+
+- **Render free plan:** the service sleeps after 15 minutes without traffic and takes about a minute to wake. A job
+  that runs for a long time must not depend on one open web request, which is why step 3 exists.
+- **Codespaces free quota:** a personal free account gets a limited number of compute hours and storage per month.
+  A runaway job burns the user's own quota, so always set an idle timeout and a retention period.
+- **Codespace may be shut down:** starting it takes time. The tool must wait for it and then run the command.
+- **MCP replies are text only:** big or binary results cannot come back through it, which is the reason audio goes
+  to Drive.
+- **Google refresh tokens can stop working.** A user can revoke access, and some Google app setups give refresh
+  tokens a short life. Verify the rules for the app type we use before promising anything to users.
+- **Inworld limits and cost:** per-request text limits, rate limits and charges belong to the user's own Inworld
+  account. The skill should say so.
+- **Arbitrary commands:** the command tool can run anything in the user's Codespace by design. That is why the key
+  lock, the off switch, rate limits and logs without secrets are required.
+
+## 8. Open questions for the owner
+
+1. How does a user get a Google refresh token? Options: a short guide that uses Google's own tools, or a small
+   "connect Google" button on the site that does the consent flow. The button is easier for users but is more to build.
+2. If the user has several Codespaces, how does the skill choose? Proposal: the form asks the user to pick one, and
+   the skill names it.
+3. Does the job script need its own small repository in the Codespace, or is a single file enough? Proposal: a
+   single file placed by Claude, to keep it simple.
+4. If the Drive upload fails, where does the audio stay? Proposal: keep it in the Codespace, tell the user the file
+   path, and let them retry the upload.
+
+## 9. After this service
+
+The same pattern serves later services: Codespace + FFmpeg for video, and others. Each service is a guide and a
+generated skill. Each token still has its own proxy.
