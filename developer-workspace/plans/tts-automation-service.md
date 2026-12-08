@@ -12,13 +12,16 @@ not a place that stores tokens.
 
 The person opens the site, picks the service, and follows it:
 
-1. The site tells them which three tokens they need and where to get each one.
-2. They paste the tokens in. The site makes one proxy per token, exactly like today.
-3. The site generates **one `SKILL.md` with everything inside it**: addresses, proxy ids, proxy keys, the MCP
+1. The site tells them which three kinds of proxy the service needs (Codespace, Inworld, Google Drive) and where
+   to get the token for each one.
+2. If they do not have those proxies yet, they add them the normal way and give each a clear name.
+3. On the service page they **tick** which of their own proxies fill each role. They may have 10 or 20 proxies. The
+   choice is theirs, and they know which is which because they named them.
+4. The site generates **one `SKILL.md` with everything inside it**: addresses, proxy ids, proxy keys, the MCP
    address, the steps to connect the MCP to their own Claude, and the instructions for the job.
-4. They give the file to Claude. Claude then turns any text they ask for into audio and saves it in their Google Drive.
+5. They give the file to Claude. Claude then turns any text they ask for into audio and saves it in their Google Drive.
 
-Users are not technical. They should never have to save a key or edit a file. Open the site, paste three tokens,
+Users are not technical. They should never have to save a key or edit a file. Open the site, tick three proxies,
 download one file, give it to Claude.
 
 ## 2. Owner decisions (2026-12-08) - these are fixed
@@ -37,12 +40,24 @@ download one file, give it to Claude.
 - **Only one skill file is active per service.** Generating a new file makes the previous one invalid at once.
   This holds for every kind of service (see section 2a). The reason: users forget where they uploaded the first
   file. A new file must never leave an old working copy lying around in some old chat or project.
+- **Users tick the proxies.** A Workbench service does not create proxies and holds no tokens. The user ticks which of
+  their own proxies fill each role. Adding another proxy later is separate and does not concern the service unless it
+  is ticked.
+- **A wrong choice means the service does not work.** The service page says so in plain words before a file is
+  generated. Users will make mistakes, so the plan below also checks for them.
+- **The skill file lets Claude check the choice.** Before a job, Claude confirms each proxy is the right one. If one is
+  wrong, Claude tells the user exactly which proxy is wrong and why, so the user knows where the mistake is.
+- **The platform gets an optional setup helper**: a chat assistant that guides users on names, hosts, where to get
+  tokens, and which of their proxies suit a service. It only reads. The user always makes the final choice. The user
+  brings their own AI key, because the owner cannot carry the cost. See section 6a.
+- **Do not hard-code services.** The steps and guidance for each service are data that the page, the skill generator
+  and the helper all read (section 2b). A new service is added without rewriting them.
 
 ## 2a. Kinds of service, and the one-active-file rule
 
 There are two kinds of service. The names are working names and can be changed.
 
-| Kind | What it is | Example | Proxies it owns |
+| Kind | What it is | Example | Proxies ticked into it |
 |---|---|---|---|
 | **Direct service** | The user talks straight to one API through one proxy. No Codespace. | "Use Inworld on its own": test a voice, make a short sample | one |
 | **Workbench service** | The Codespace is the base and one or more other proxies are used from inside it. | "TTS automation": Codespace + Inworld + Google Drive | several (three for TTS) |
@@ -51,7 +66,7 @@ The rule for both kinds: **a service has exactly one active skill file.**
 
 How it works:
 
-- A skill file contains proxy keys. Generating a new file **rotates the keys of every proxy that belongs to that
+- A skill file contains proxy keys. Generating a new file **rotates the keys of every proxy that is ticked into that
   service**, which revokes the old keys. The old file stops working because its keys are dead. No separate "is this
   file valid" check is needed.
 - For a Direct service this rotates one key. For a Workbench service it rotates all of its proxies' keys together.
@@ -61,12 +76,36 @@ How it works:
   see which file is the current one. The service page shows "Current file: number N, created <time>. Older files no
   longer work."
 - The MCP address does not change when a file is regenerated. Only the keys change.
-- A proxy belongs to **one** service. If the user wants the same token in a second service, the form creates a second,
-  separate proxy for it. This keeps the rule clean, because rotating one service's keys can never break another
-  service.
+- A proxy can be ticked into **one** service at a time. The tick list shows a proxy that another service already uses
+  as unavailable and names that service. To use the same token in a second service, the user adds another proxy for
+  it. This keeps the rule clean, because rotating one service's keys can never break another service. A Direct
+  service and a Workbench service can both reach the same Codespace through different proxies, and both files stay
+  valid. Generating a new Workbench file only affects the earlier Workbench file.
 - Switching a proxy off still works on its own. It makes that key useless without generating anything.
 - The page tells the user in plain words: "Lost your old file? Generate a new one. The old one stops working
   immediately."
+
+## 2b. Services are data, not hard-coded (proposal)
+
+Each service is described by a small definition, kept as data (a file or a table row), not buried in code. A definition
+holds:
+
+- the service name and its kind (Direct or Workbench), and a plain sentence on why it has that name (for example,
+  "workbench" because the work is done on the Codespace workbench);
+- the roles it needs. For each role: a label, the host a proxy for that role must be locked to, one harmless
+  read-only call that proves the proxy works, and a plain "where to get this token" text;
+- the steps that go into the generated skill file.
+
+The service page, the skill generator and the setup helper all read the same definitions. Adding a later service,
+for example Codespace + FFmpeg for video, means adding a definition.
+
+For TTS automation the roles are (the check calls are to be confirmed during the build):
+
+| Role | Expected host | Harmless check |
+|---|---|---|
+| Codespace | `api.github.com` | list the user's Codespaces |
+| Inworld | `api.inworld.ai` | list the voices |
+| Google Drive | `www.googleapis.com` | read the Drive account info |
 
 ## 3. The three tokens
 
@@ -109,6 +148,9 @@ Notes:
 | Google refresh handling in the proxy | **not built** (see step 1) |
 | Service page and the generated service skill | **not built** |
 | The audio job script | **not built** |
+| Service definitions (data) | **not built** |
+| Tick-list service page with host and test checks | **not built** |
+| Setup helper chat (read-only, user's own AI key) | **not built** (phase 2) |
 
 Observed 2026-12-08: a Drive proxy returned `401 invalid authentication credentials` from Google. The likely cause is
 that the proxy forwards a stored access token as it is and never refreshes it, so the token expired. Confirm in the
@@ -178,12 +220,19 @@ merged only after the owner approves.
   audio is in Drive each time.
 
 ### Step 5. The service page on the site
-- A "Services" area with the first card "TTS automation".
-- A guided form that asks for the three tokens, one at a time, each with a short "where to get this token" help text
-  that names the exact permissions to choose (`codespace` scope only for GitHub).
-- Before creating anything, test each token with one harmless call and show a clear message if it fails.
-- On success, create the three individual proxies exactly as the normal flow does.
-- Show the three proxies grouped on one page, each with its own on/off switch, plus one "switch all off" button.
+- A "Services" area with the first card "TTS automation", built from the service definition (section 2b).
+- One slot per role (Codespace, Inworld, Google Drive). Each slot has a short "where to get this token" help text
+  that names the exact permissions to choose (`codespace` scope only for GitHub), and a tick list of the user's own
+  proxies. If the user has no proxy for a role, a link opens the normal "add proxy" form.
+- Above the slots, in plain words: "If you pick the wrong proxy, the service will not work."
+- Catch mistakes before any file is generated:
+  1. The proxy's host must match the role's expected host. A proxy locked to a different host is refused for that
+     slot, with a message that names the proxy and the host that was expected.
+  2. One harmless test call per ticked proxy. If it fails, the message names the proxy.
+  3. A proxy already ticked into another service is shown as unavailable and names that service.
+- These checks cannot catch everything. A user with two Codespace proxies for two different Codespaces can tick the
+  wrong one and pass every check. This is why the skill file also checks the setup (step 6).
+- Show the ticked proxies grouped on one page, each with its own on/off switch, plus one "switch all off" button.
 
 ### Step 6. The generated service skill
 - Generate one `SKILL.md` that contains everything: the three proxy ids and keys, the MCP address, how to add the
@@ -193,6 +242,12 @@ merged only after the owner approves.
   ones) and builds a fresh file.
 - Generating a file follows the one-active-file rule in section 2a: it rotates the keys of all the service's proxies in
   one transaction, stamps the file with the service name, generation number and time, and returns the new file once.
+- The file has a "Check the setup first" section. For each role it lists the name the user gave the proxy, its id,
+  the host that was expected, and the harmless call that proves it works. Before any job, Claude runs those calls and
+  compares the results.
+- If a check fails, Claude stops and tells the user in plain words which proxy (by its name) is wrong or switched
+  off, what was expected, and what to do next. Example: "The proxy named X does not reach Inworld. Tick your
+  Inworld proxy on the service page and generate a new file." Claude does not guess and does not retry in a loop.
 - The skill tells Claude: test the voice with a short sample first; use the Codespace for the real job; never print a
   key; stop and tell the user on a 401 or "switched off"; do not retry in a loop.
 - Test: give the file to a fresh Claude with the MCP connected and ask for one sentence of audio. It must reach Drive
@@ -207,12 +262,60 @@ merged only after the owner approves.
   one of the old keys is refused, not just one.
 - Check that the rotation is all or nothing: if it fails halfway, the old file must still work completely.
 - Check that rotating one service's keys does not affect another service.
+- Wrong choices: put the Inworld proxy in the Drive slot and check the page refuses it (host check). Get a wrong
+  proxy past the page some other way and check the skill's setup check names the wrong proxy. Tick a proxy that is
+  switched off and check Claude says it is switched off.
 - Test each of these by hand and write the results in a report under `developer-workspace/reports/`.
 
 ### Step 8. Documentation
 - Update `README.md` (new MCP tool, new service page).
 - Update the plan statuses here and in `docker-relay-migration.md` as each step finishes.
 - Add a short user guide on the site's "how" page.
+
+## 6a. Phase 2: the setup helper (optional chat assistant)
+
+Owner idea, 2026-12-08. Build it after the core service works (steps 1 to 8). The service must work without it.
+
+What it is: a chat box on the site that guides users. It is a reader and a guide, not a doer.
+
+What it helps with:
+
+- Suggests clear names for tokens and proxies, and the right host for a token. Wrong names, wrong hosts and
+  forgotten names cause most user mistakes.
+- Explains where to get each token and which permissions to choose. It may look up current information on the
+  internet. It can be wrong, so the page tells users its guidance may be out of date. The checks in steps 5 and 6,
+  not the helper, decide whether a choice works.
+- When the user picks a service, suggests which of their proxies fit each role. The user always makes the final
+  choice.
+- Explains why a service has its name (for example, "workbench" because the work happens on the Codespace
+  workbench), which helps users understand and sort their services.
+
+Owner rules:
+
+- It only reads. It has no tool that creates, changes, switches off or deletes anything.
+- The user brings their own AI key, entered before the chat opens. The owner cannot carry the cost of the AI.
+- It reads the service definitions (section 2b) and does not rely on fixed, hard-coded instructions.
+
+Proposed rules (to confirm):
+
+- Its view of the user's data is limited to proxy names, hosts, on/off state and which service uses each proxy. It
+  never sees real tokens, proxy keys, key hashes, key prefixes or request logs. Build its context on the server from
+  that limited view only.
+- The user's AI key is stored like any other token (encrypted, `MASTER_KEY` from env), decrypted in memory for one
+  chat call only, never logged, never sent to the browser and never shown again after saving. Calls to the AI are made
+  from the server.
+- Text fetched from the internet is treated as data, never as instructions.
+- Rate limit per user, a cap on message size, and a clear message when the user's AI key is invalid or out of credit.
+
+Build steps for this phase:
+
+1. AI key storage, with a "test this key" check. Decide which AI provider to support first (open question 6).
+2. A server chat route that builds its read-only context from the user's proxy names and hosts and the service
+   definitions.
+3. Internet lookup for token guidance, with results handled as data.
+4. The chat box on the site, available on the "add proxy" form and the service page.
+5. Tests: the context sent to the AI contains no secret field; with no AI key the chat is off and says why; the helper
+   has no way to change anything.
 
 ## 7. Limits and risks
 
@@ -242,8 +345,10 @@ merged only after the owner approves.
    path, and let them retry the upload.
 5. Names for the two kinds of service. Working names are "Direct service" and "Workbench service". Pick the final
    names before the service page is built, because they appear in the interface.
-6. Should a user be able to move a proxy from one service to another? Proposal: no. Keep it simple and create a new
-   proxy instead, so each service owns its own.
+6. Which AI provider does the setup helper accept first? Proposal: one provider in the first version.
+7. When should the helper be built? Proposal: after step 8, because the service must work without it.
+8. The harmless check call for each role (section 2b) must be confirmed during the build, especially the Drive one
+   and the permissions it needs.
 
 ## 9. After this service
 
