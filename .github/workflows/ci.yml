@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, work/services-data-model]
   pull_request:
     branches: [main]
 permissions:
@@ -49,3 +49,60 @@ jobs:
             playwright-report/
           if-no-files-found: warn
           retention-days: 14
+
+  migration-compatibility:
+    name: Job A migration and legacy route verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SESSION_SECRET: ci-only-not-a-real-secret
+      CI: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Install application dependencies
+        run: npm ci
+      - name: Build application for the legacy route test
+        run: npm run build
+      - name: Run migration preservation and rerun tests
+        run: node scripts/test-services-migration.mjs
+      - name: Start app against isolated migrated database and test legacy /p route
+        run: |
+          NODE_ENV=test npx next dev --hostname 127.0.0.1 > /tmp/token-proxy-next.log 2>&1 &
+          echo $! > /tmp/token-proxy-next.pid
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:3000/login >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --silent --fail http://127.0.0.1:3000/login >/dev/null
+          if ! node scripts/test-legacy-proxy-route.mjs; then
+            echo "Legacy route test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            exit 1
+          fi

@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS proxies (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  host TEXT NOT NULL,
+  host TEXT,
   is_active BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT now()
 );
@@ -35,9 +35,49 @@ CREATE TABLE IF NOT EXISTS proxy_keys (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS services (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('direct', 'automation')),
+  proxy_id UUID NOT NULL REFERENCES proxies(id) ON DELETE CASCADE,
+  user_instructions TEXT,
+  extra_info TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS service_hosts (
+  service_id UUID NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+  host TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  PRIMARY KEY (service_id, host)
+);
+
+CREATE TABLE IF NOT EXISTS service_keys (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  service_id UUID NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+  key_hash BYTEA NOT NULL UNIQUE,
+  key_prefix TEXT NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  last_used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version TEXT PRIMARY KEY,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Fresh databases already include the services schema and its backfill state.
+-- Recording this prevents the legacy migration from backfilling them again.
+INSERT INTO schema_migrations (version)
+VALUES ('001_services')
+ON CONFLICT (version) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS request_logs (
   id BIGSERIAL PRIMARY KEY,
   proxy_id UUID NOT NULL REFERENCES proxies(id) ON DELETE CASCADE,
+  service_id UUID REFERENCES services(id) ON DELETE SET NULL,
   method TEXT,
   path TEXT,
   status INT,
@@ -45,5 +85,9 @@ CREATE TABLE IF NOT EXISTS request_logs (
 );
 
 CREATE INDEX IF NOT EXISTS request_logs_proxy_created_idx ON request_logs(proxy_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS request_logs_service_created_idx ON request_logs(service_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS proxy_keys_proxy_idx ON proxy_keys(proxy_id);
+CREATE INDEX IF NOT EXISTS service_keys_service_idx ON service_keys(service_id);
+CREATE INDEX IF NOT EXISTS services_user_idx ON services(user_id);
+CREATE INDEX IF NOT EXISTS services_proxy_idx ON services(proxy_id);
 CREATE INDEX IF NOT EXISTS proxies_user_idx ON proxies(user_id);
