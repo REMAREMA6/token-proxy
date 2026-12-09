@@ -1,7 +1,7 @@
 import { currentUser, clearSessionCookie } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { sealUserSecret, openUserSecret, hex } from "@/lib/crypto";
-import { providerDefaults, validateEndpoint, callProvider } from "@/lib/ai-provider";
+import { validateEndpoint, callProvider } from "@/lib/ai-provider";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
