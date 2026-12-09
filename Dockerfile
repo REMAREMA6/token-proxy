@@ -38,12 +38,13 @@ ENV PORT=10000
 ENV HOSTNAME=0.0.0.0
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssh-client ca-certificates \
+ && apt-get install -y --no-install-recommends openssh-client ca-certificates postgresql-client \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=gh /usr/local/bin/gh /usr/local/bin/gh
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/scripts/migrations/003_user_ai_providers.sql ./scripts/migrations/003_user_ai_providers.sql
 
 EXPOSE 10000
-CMD ["node", "server.js"]
+CMD ["sh", "-c", "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/003_user_ai_providers.sql && exec node server.js"]
