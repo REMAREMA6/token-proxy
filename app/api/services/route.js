@@ -60,7 +60,7 @@ export async function POST(req) {
       RETURNING id, name, proxy_id
     ), new_hosts AS (
       INSERT INTO service_hosts (service_id, host)
-      SELECT new_service.id, host FROM new_service CROSS JOIN unnest(${hosts}::text[]) AS host
+      SELECT new_service.id, allowed.host FROM new_service CROSS JOIN unnest(${hosts}::text[]) AS allowed(host)
       RETURNING service_id
     )
     SELECT new_service.id, new_service.name, new_service.proxy_id
