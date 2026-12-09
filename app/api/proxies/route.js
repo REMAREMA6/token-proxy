@@ -33,6 +33,10 @@ export async function POST(req) {
     return Response.json({ error: "Bad JSON" }, { status: 400 });
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return Response.json({ error: "Request body must be an object" }, { status: 400 });
+  }
+
   if (Object.prototype.hasOwnProperty.call(body, "host")) {
     return Response.json(
       { error: "Hosts are configured on a service, not when adding a token." },
