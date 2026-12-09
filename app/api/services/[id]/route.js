@@ -26,11 +26,7 @@ export async function PATCH(req,ctx) {
   const [existing]=await sql`SELECT automation_template,type FROM services WHERE id=${id} AND user_id=${uid}`;
   if(!existing)return Response.json({error:"Not found"},{status:404});
   const instructions=String(body.user_instructions||"").slice(0,12000),extra=String(body.extra_info||"").slice(0,12000);
-  if(existing.automation_template==="github"){
-    if(Object.hasOwn(body,"name")||Object.hasOwn(body,"hosts"))return Response.json({error:"The built-in GitHub automation name and allowed host are fixed."},{status:400});
-    const [updated]=await sql`UPDATE services SET user_instructions=${instructions},extra_info=${extra} WHERE id=${id} AND user_id=${uid} RETURNING id,name`;
-    return Response.json({service:updated});
-  }
+  if(existing.automation_template==="github")return Response.json({error:"The built-in GitHub automation is fixed and cannot be edited."},{status:400});
   if(typeof body.name!=="string")return Response.json({error:"Invalid field type."},{status:400});
   const name=body.name.trim().slice(0,100),hosts=cleanHosts(body.hosts);
   if(!name||/[\r\n]/.test(name))return Response.json({error:"Enter a single-line service name."},{status:400});
