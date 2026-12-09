@@ -127,6 +127,7 @@ async function run(req, ctx) {
 
   // Do not expose a Location header or redirect response to the caller.
   if (upstream.status >= 300 && upstream.status < 400) {
+    clearTimeout(timer);
     await log(service.proxy_id, serviceId, method, path, 502);
     return err(502, "Upstream redirects are not followed");
   }
