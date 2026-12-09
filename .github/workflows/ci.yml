@@ -92,7 +92,7 @@ jobs:
         run: node scripts/test-services-migration.mjs
       - name: Start app against isolated migrated database and test legacy /p route
         run: |
-          npm run start > /tmp/token-proxy-next.log 2>&1 &
+          NODE_ENV=test npm run start > /tmp/token-proxy-next.log 2>&1 &
           echo $! > /tmp/token-proxy-next.pid
           for attempt in $(seq 1 40); do
             if curl --silent --fail http://127.0.0.1:3000/login >/dev/null; then
