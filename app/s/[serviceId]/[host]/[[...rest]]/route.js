@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 const MAX_BODY = 10 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 const RATE_LIMIT = 120;
+const MAX_RESPONSE = 10 * 1024 * 1024;
 
 function err(status, message, headers = {}) {
   return Response.json({ error: message }, { status, headers });
@@ -18,6 +19,27 @@ function validHost(host) {
   return typeof host === "string" && host.length <= 253 && host === host.toLowerCase() &&
     !host.endsWith(".") && host.split(".").every(p =>
       p.length > 0 && p.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(p));
+}
+async function readLimited(stream, limit) {
+  if (!stream) return Buffer.alloc(0);
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
 }
 async function log(proxyId, serviceId, method, path, status) {
   try {
@@ -33,11 +55,11 @@ async function run(req, ctx) {
   const key = auth.replace(/^Bearer\s+/i, "").trim();
   if (!key) return err(401, "Missing service key");
   const provided = hashProxyKey(key).toString("hex");
-  const keys = await sql`SELECT encode(key_hash, 'hex') AS kh FROM service_keys
+  const keys = await sql`SELECT id, encode(key_hash, 'hex') AS kh FROM service_keys
     WHERE service_id = ${serviceId} AND revoked_at IS NULL`;
-  let valid = false;
-  for (const row of keys) if (safeEqualHex(provided, row.kh)) { valid = true; break; }
-  if (!valid) return err(401, "Invalid or revoked service key");
+  let matchedKeyId = null;
+  for (const row of keys) if (safeEqualHex(provided, row.kh)) { matchedKeyId = row.id; break; }
+  if (!matchedKeyId) return err(401, "Invalid or revoked service key");
 
   const [service] = await sql`SELECT s.id AS service_id, s.proxy_id, p.is_active
     FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = ${serviceId}`;
@@ -63,8 +85,8 @@ async function run(req, ctx) {
   const hasBody = !["GET", "HEAD"].includes(method);
   let body;
   if (hasBody) {
-    body = Buffer.from(await req.arrayBuffer());
-    if (body.length > MAX_BODY) return err(413, "Request too large");
+    body = await readLimited(req.body, MAX_BODY);
+    if (body === null) return err(413, "Request too large");
   }
 
   const [secret] = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
@@ -102,21 +124,32 @@ async function run(req, ctx) {
     await log(service.proxy_id, serviceId, method, path, 502);
     return err(502, "Upstream request failed");
   }
-  clearTimeout(timer);
 
   // Do not expose a Location header or redirect response to the caller.
   if (upstream.status >= 300 && upstream.status < 400) {
     await log(service.proxy_id, serviceId, method, path, 502);
     return err(502, "Upstream redirects are not followed");
   }
-  const bytes = await upstream.arrayBuffer();
+  let bytes;
+  try {
+    bytes = method === "HEAD" ? Buffer.alloc(0) : await readLimited(upstream.body, MAX_RESPONSE);
+  } catch {
+    controller.abort();
+    clearTimeout(timer);
+    await log(service.proxy_id, serviceId, method, path, 502);
+    return err(502, "Could not read upstream response");
+  }
+  clearTimeout(timer);
+  if (bytes === null) {
+    await log(service.proxy_id, serviceId, method, path, 502);
+    return err(502, "Upstream response too large");
+  }
   const contentType = upstream.headers.get("content-type") || "application/octet-stream";
   const output = /text|json|javascript|xml/i.test(contentType)
-    ? Buffer.from(bytes).toString("utf8").split(token).join("[REDACTED]") : bytes;
+    ? bytes.toString("utf8").split(token).join("[REDACTED]") : bytes;
   await log(service.proxy_id, serviceId, method, path, upstream.status);
   try {
-    await sql`UPDATE service_keys SET last_used_at = now()
-      WHERE service_id = ${serviceId} AND revoked_at IS NULL`;
+    await sql`UPDATE service_keys SET last_used_at = now() WHERE id = ${matchedKeyId}`;
   } catch {}
   return new Response(method === "HEAD" ? null : output, {
     status: upstream.status, headers: { "content-type": contentType },
