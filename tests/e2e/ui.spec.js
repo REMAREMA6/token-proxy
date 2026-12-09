@@ -159,6 +159,10 @@ test("AI helper API rejects unauthenticated access and reports missing server AI
  const unauth=await request.post("/api/helper",{data:{messages:[{role:"user",content:"What next?"}]}});
  expect(unauth.status()).toBe(401);
  await addFixtureSession(page);
+ const extraContext=await page.request.post("/api/helper",{data:{messages:[{role:"user",content:"What next?"}],context:{token:"synthetic-secret"}}});
+ expect(extraContext.status()).toBe(400);
+ const oversized=await page.request.post("/api/helper",{data:{messages:[{role:"user",content:"x".repeat(16001)}]}});
+ expect(oversized.status()).toBe(413);
  const signedIn=await page.request.post("/api/helper",{data:{messages:[{role:"user",content:"What next?"}]}});
  expect(signedIn.status()).toBe(503);
  expect((await signedIn.json()).error).toMatch(/OPENAI_API_KEY/);
