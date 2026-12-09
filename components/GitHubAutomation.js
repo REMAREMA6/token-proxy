@@ -4,18 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { logoutNow } from "@/lib/client-auth";
 
-function download(filename, text) {
-  const blob = new Blob([text], { type: "text/markdown" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
 export default function GitHubAutomation({ proxies = [] }) {
   const [proxyId, setProxyId] = useState(proxies[0]?.id || "");
   const [busy, setBusy] = useState(false);
