@@ -122,7 +122,7 @@ Last updated: 2026-12-09
 | ID | Job | Status | Evidence / notes |
 |---|---|---|---|
 | TS-01 | Owner approves this plan | Not started | Waiting on the owner |
-| TS-02 | A: Data model (services, allowed hosts, service keys) and safe migration | In progress | Actions run #125 passed migration, rerun, hostless insert and legacy `/p/` route checks on disposable PostgreSQL 16. The stronger full-row preservation assertion initially compared the newly-added `request_logs.service_id` column too; updated it to compare all original columns only. Rerun pending. |
+| TS-02 | A: Data model (services, allowed hosts, service keys) and safe migration | Done | Actions run #127 passed on disposable PostgreSQL 16. Commands: `node scripts/test-services-migration.mjs`; `node scripts/test-legacy-proxy-route.mjs`. Before → after: users 2→2, proxies 3→3, secrets 3→3, proxy_keys 5→5, request_logs 3→3. New tables after migration: services=3, service_hosts=3, service_keys=0, schema_migrations=1. Full legacy-column snapshot unchanged; second run full snapshot identical; rename/delete rerun did not recreate services; hostless proxy insert passed. Legacy `/p/` request passed (upstream fixture 401, token redacted, request logged). See `tests/evidence/job-a.md`. |
 | TS-03 | B: Add token with name and value only | Not started | |
 | TS-04 | C: Service request route, host lock, service keys, MCP updated | Not started | |
 | TS-05 | D: Direct service create, edit, generate (new key, old revoked), delete | Not started | |
