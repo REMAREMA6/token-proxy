@@ -23,7 +23,7 @@ export default function ServiceForm({ proxies, service = null }) {
       const response = await fetch(service ? `/api/services/${service.id}` : "/api/services", {
         method: service ? "PATCH" : "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, proxy_id: proxyId, hosts: hostList, user_instructions: instructions, extra_info: extra }),
+        body: JSON.stringify({ name, ...(service ? {} : { proxy_id: proxyId }), hosts: hostList, user_instructions: instructions, extra_info: extra }),
       });
       const result = await response.json().catch(() => ({}));
       if (response.status === 401) { logoutNow(); return; }
