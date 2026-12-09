@@ -33,7 +33,7 @@ export async function PATCH(req,ctx) {
   }
   if(typeof body.name!=="string")return Response.json({error:"Invalid field type."},{status:400});
   const name=body.name.trim().slice(0,100),hosts=cleanHosts(body.hosts);
-  if(!name||/[\\r\\n]/.test(name))return Response.json({error:"Enter a single-line service name."},{status:400});
+  if(!name||/[\r\n]/.test(name))return Response.json({error:"Enter a single-line service name."},{status:400});
   if(!hosts)return Response.json({error:"Add between 1 and 20 valid hostnames."},{status:400});
   const [updated]=await sql`UPDATE services SET name=${name},user_instructions=${instructions},extra_info=${extra} WHERE id=${id} AND user_id=${uid} RETURNING id,name`;
   if(!updated)return Response.json({error:"Not found"},{status:404});
