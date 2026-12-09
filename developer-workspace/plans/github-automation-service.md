@@ -172,6 +172,8 @@ The exact body representation and validation are implementation details, not out
 - [x] Include Codespaces operations and safeguards for potentially costly or disruptive actions.
 - [x] Explain exit codes, stdout/stderr, failures, and result reporting.
 - [x] Issue a separate proxy key for the generated skill without revoking existing active keys.
+- [x] Add unit tests for proxy binding, required skill sections, and the single MCP entry point.
+- [x] Add a responsive browser test for the GitHub automation page.
 - [ ] Run lint and production build; fix any failures.
 - [ ] Verify the page and generated skill in the browser.
 
