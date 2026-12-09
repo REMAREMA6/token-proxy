@@ -182,14 +182,17 @@ test("workspace navigation reaches services, activity and how it works",async({p
  await expect(nav).toBeVisible();
  await nav.getByRole("link",{name:"Services"}).click();
  await expect(page).toHaveURL(/\/services$/);
- await expect(nav.getByRole("link",{name:"Services"})).toHaveAttribute("aria-current","page");
+ if(["chromium-compact","chromium-mobile","chromium-mobile-wide"].includes(testInfo.project.name))await page.getByRole("button",{name:"Menu"}).click();
+ await expect(page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Services"})).toHaveAttribute("aria-current","page");
  if(["chromium-compact","chromium-mobile","chromium-mobile-wide"].includes(testInfo.project.name))await page.getByRole("button",{name:"Menu"}).click();
  await page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Activity"}).click();
  await expect(page).toHaveURL(/\/activity$/);
+ if(["chromium-compact","chromium-mobile","chromium-mobile-wide"].includes(testInfo.project.name))await page.getByRole("button",{name:"Menu"}).click();
  await expect(page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Activity"})).toHaveAttribute("aria-current","page");
  if(["chromium-compact","chromium-mobile","chromium-mobile-wide"].includes(testInfo.project.name))await page.getByRole("button",{name:"Menu"}).click();
  await page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"How it works"}).click();
  await expect(page).toHaveURL(/\/how$/);
+ if(["chromium-compact","chromium-mobile","chromium-mobile-wide"].includes(testInfo.project.name))await page.getByRole("button",{name:"Menu"}).click();
  await expect(page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"How it works"})).toHaveAttribute("aria-current","page");
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
  expect(overflow).toBe(false);
