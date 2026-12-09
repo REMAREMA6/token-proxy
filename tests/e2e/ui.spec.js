@@ -163,6 +163,8 @@ test("automation creation options render and GitHub host is fixed",async({page},
  await expect(page.getByLabel("Token / proxy")).toBeVisible();
  await expect(page.getByLabel("Allowed hosts")).toHaveCount(0);
  await expect(page.getByLabel("Service name")).toHaveCount(0);
+ await expect(page.getByLabel("User instructions")).toHaveCount(0);
+ await expect(page.getByLabel("Additional information")).toHaveCount(0);
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);expect(overflow).toBe(false);
  await captureAndValidate(page,"github-automation-"+testInfo.project.name);
  await page.goto("/services/new?type=automation");
