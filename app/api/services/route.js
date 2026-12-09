@@ -43,12 +43,13 @@ export async function POST(req) {
   if (Object.keys(body).some((key) => !["name", "proxy_id", "hosts", "user_instructions", "extra_info"].includes(key))) {
     return Response.json({ error: "Unexpected field." }, { status: 400 });
   }
-  const name = String(body.name || "").trim().slice(0, 100);
-  const proxyId = String(body.proxy_id || "");
+  if (typeof body.name !== "string" || typeof body.proxy_id !== "string" || (body.user_instructions != null && typeof body.user_instructions !== "string") || (body.extra_info != null && typeof body.extra_info !== "string")) return Response.json({ error: "Invalid field type." }, { status: 400 });
+  const name = body.name.trim().slice(0, 100);
+  const proxyId = body.proxy_id;
   const hosts = cleanHosts(body.hosts);
   const instructions = String(body.user_instructions || "").slice(0, 12000);
   const extra = String(body.extra_info || "").slice(0, 12000);
-  if (!name) return Response.json({ error: "Service name is required." }, { status: 400 });
+  if (!name || /[\\r\\n]/.test(name)) return Response.json({ error: "Enter a single-line service name." }, { status: 400 });
   if (!hosts) return Response.json({ error: "Add between 1 and 20 valid hostnames." }, { status: 400 });
   const [created] = await sql`
     WITH owned_proxy AS (
