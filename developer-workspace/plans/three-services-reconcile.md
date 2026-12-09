@@ -156,3 +156,32 @@ Last updated: 2026-12-09
 - 2026-12-09: Owner confirmed the GitHub Actions secret name `KILOGATE` and selected Kilo model `meta/muse-ember-1.1:free`. The first smoke test exposed a token-budget issue: reasoning consumed all output tokens, leaving no assistant text. Limited reasoning to `minimal` and raised the output budget. CI run #268 (`48350615942`) and PR run #269 (`48350626539`) then passed the live provider smoke test and an authenticated live `/api/helper` route test using synthetic CI workspace data; both returned assistant text. Lint, production build, browser checks and all migration/legacy/service/direct/GitHub acceptance tests also passed. Job F is complete. The Render service still needs its own `KILOGATE` environment variable before deployed replies work.
 
 - 2026-12-09: Job G PR #14 marked ready and squash-merged to `main` as `8ac1abd3e2839c66922a9c80ce47399f7aef89db`. Final PR CI run #284 (`48363607191`) completed successfully: all three jobs passed, including migration/legacy route verification, live Kilo model check, lint, production build, browser tests and screenshot validation. Completed final acceptance review on `work/final-verification` from merged `main`; checked recorded Done-when evidence for Jobs A–G and post-merge CI run #285. All three CI jobs passed. External Render runtime health could not be independently verified. Marked TS-09 Done with that limitation recorded.
+
+
+## Follow-up: per-user AI provider configuration (required correction)
+
+The original Job F implementation does not satisfy the product requirement that each user supplies their own AI provider credentials. It currently depends on the single deployment-wide `KILOGATE` secret. Do not treat that implementation as the final provider architecture.
+
+### Job I — User-owned AI provider settings
+
+Status: In progress on `work/per-user-ai-provider-support`, branched from the Job H review branch so the final-verification record is preserved.
+
+Requirements:
+- Each account can configure its own AI provider, API key, model, and provider endpoint where applicable.
+- Support common providers with their native authentication/request formats (at minimum OpenAI, Anthropic, Google Gemini, OpenRouter, and Kilo) and a custom OpenAI-compatible endpoint for other compatible providers. Do not claim every provider is supported merely because it has an API key.
+- Store each user's provider secret encrypted at rest using the existing envelope-encryption approach and per-user associated data. Never return the secret to the browser after save; show only configured status and safe metadata.
+- Provide owner-scoped settings APIs and a UI to add, update, test, and remove provider configuration. A test call must not expose the key in logs or response.
+- The helper must use only the signed-in user's saved provider configuration. No global KILOGATE fallback, and no requirement for a platform-wide AI provider key in Render.
+- Keep workspace context read-only and secret-free. Never send proxy tokens, service keys, passwords, session cookies, or other credentials to the model.
+- Validate provider URLs and block private/local network targets and unsafe redirects to prevent SSRF. Apply request size, timeout, rate limits and bounded response handling.
+- Add migration, unit/integration acceptance tests, UI tests, docs, and CI. Use synthetic credentials and mock provider endpoints for CI; never use a real user's key or production data.
+
+Done when:
+1. Two separate test users can save different providers and keys; each helper request uses only its own user's provider configuration.
+2. Keys are encrypted in the database, never returned after save, and absent from logs and model context.
+3. Provider-native request/response formats work for the supported provider adapters, and a custom OpenAI-compatible endpoint works against a mock server.
+4. Missing/invalid configuration and provider errors produce safe actionable messages.
+5. Existing helper read-only guarantees and all existing acceptance suites continue to pass.
+6. README, /how, and Render environment instructions no longer require a global KILOGATE key for helper use.
+
+PR #15 is a tracker-only final-verification PR and must not be treated as sign-off for the corrected AI-provider requirement. Keep it open until the owner decides how to handle it; Job I is a separate required correction.
