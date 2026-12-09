@@ -46,6 +46,9 @@ const legacySnapshot=()=>rows(`SELECT json_build_object(
  'proxy_keys',(SELECT COALESCE(json_agg(json_build_object('id',t.id,'proxy_id',t.proxy_id,'key_hash',t.key_hash,'key_prefix',t.key_prefix,'revoked_at',t.revoked_at,'last_used_at',t.last_used_at,'created_at',t.created_at) ORDER BY t.id),'[]'::json) FROM proxy_keys t),
  'request_logs',(SELECT COALESCE(json_agg(json_build_object('id',t.id,'proxy_id',t.proxy_id,'method',t.method,'path',t.path,'status',t.status,'created_at',t.created_at) ORDER BY t.id),'[]'::json) FROM request_logs t)
 ) AS legacy_state`);
+const existingPublicTables=rows("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")[0].n;
+assert.equal(existingPublicTables,0,"Refusing to drop public schema: it already contains tables; use a fresh isolated test database.");
+console.log("PASS: destructive schema reset target is empty (no existing public tables or user data).");
 const fixtureSql=`
 DROP SCHEMA public CASCADE;
 CREATE SCHEMA public;
