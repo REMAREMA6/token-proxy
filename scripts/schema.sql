@@ -64,6 +64,20 @@ CREATE TABLE IF NOT EXISTS service_keys (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS user_ai_providers (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL CHECK (provider IN ('openai','anthropic','gemini','openrouter','kilo','openai-compatible')),
+  model TEXT NOT NULL CHECK (length(model) BETWEEN 1 AND 160),
+  endpoint TEXT,
+  ciphertext BYTEA NOT NULL,
+  nonce BYTEA NOT NULL,
+  auth_tag BYTEA NOT NULL,
+  encrypted_dek BYTEA NOT NULL,
+  key_version INT NOT NULL DEFAULT 1,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK ((provider = 'openai-compatible' AND endpoint IS NOT NULL) OR (provider <> 'openai-compatible' AND endpoint IS NULL))
+);
+
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version TEXT PRIMARY KEY,
   applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -72,7 +86,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 -- Fresh databases already include the services schema and its backfill state.
 -- Recording this prevents the legacy migration from backfilling them again.
 INSERT INTO schema_migrations (version)
-VALUES ('001_services')
+VALUES ('001_services'), ('003_user_ai_providers')
 ON CONFLICT (version) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS request_logs (
