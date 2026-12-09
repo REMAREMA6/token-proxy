@@ -139,7 +139,7 @@ jobs:
   kilo-gateway-smoke:
     name: Kilo Gateway live model check
     runs-on: ubuntu-24.04
-    timeout-minutes: 4
+    timeout-minutes: 8
     env:
       KILOGATE: ${{ secrets.KILOGATE }}
     steps:
@@ -160,7 +160,7 @@ jobs:
               reasoning: { effort: "minimal" },
               stream: false
             }),
-            signal: AbortSignal.timeout(90000)
+            signal: AbortSignal.timeout(300000)
           });
           if (!response.ok) {
             console.error(`Kilo Gateway returned HTTP ${response.status}.`);
