@@ -91,7 +91,7 @@ test("proxy detail renders endpoint, key history and request activity",async({pa
  await captureAndValidate(page,"proxy-detail-"+testInfo.project.name);
 });
 
-for(const [url,heading] of [["/activity","Activity"],["/how",/how it works/i]]){
+for(const [url,heading] of [["/activity","Activity"],["/how",/how it works/i],["/automations",/automation services/i]]){
  test(`${url} renders without horizontal overflow`,async({page},testInfo)=>{
   await addFixtureSession(page);
   await page.goto(url);
@@ -101,6 +101,18 @@ for(const [url,heading] of [["/activity","Activity"],["/how",/how it works/i]]){
   await captureAndValidate(page,url.slice(1)+"-"+testInfo.project.name);
  });
 }
+
+test("automations hub lists the GitHub service and opens it",async({page})=>{
+ await addFixtureSession(page);
+ await page.goto("/");
+ await page.getByRole("link",{name:"Automations"}).click();
+ await expect(page).toHaveURL(/\/automations$/);
+ await expect(page.getByRole("heading",{name:/automation services/i})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"GitHub automation"})).toBeVisible();
+ await page.getByRole("heading",{name:"GitHub automation"}).click();
+ await expect(page).toHaveURL(/\/github$/);
+ await expect(page.getByRole("link",{name:/all automations/i})).toBeVisible();
+});
 
 test("GitHub automation generates and downloads a proxy-bound skill",async({page},testInfo)=>{
  await addFixtureSession(page);
@@ -112,6 +124,7 @@ test("GitHub automation generates and downloads a proxy-bound skill",async({page
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
  expect(overflow).toBe(false);
  await captureAndValidate(page,"github-automation-"+testInfo.project.name);
+ page.on("dialog",dialog=>dialog.accept());
  await page.getByRole("button",{name:"Generate SKILL.md"}).click();
  await expect(page.getByRole("heading",{name:"Skill ready for GitHub production"})).toBeVisible();
  const downloadPromise=page.waitForEvent("download");

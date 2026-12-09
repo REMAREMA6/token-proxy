@@ -46,7 +46,8 @@ This is the point at which the application is connected to an actual user's GitH
 - [ ] Confirm it contains the correct service URL, proxy id, and dedicated proxy key.
 - [ ] Confirm it documents the existing `proxy_request` MCP tool and sends `body` as an array of literal `gh` arguments.
 - [ ] Confirm it includes repository, pull request, Actions, and Codespaces guidance.
-- [ ] Confirm generating the skill did not revoke the original proxy key.
+- [ ] Confirm generating the skill replaced only the GitHub automation key slot: a request with the previous GitHub automation key now fails with `401`, while the proxy's normal `SKILL.md` key still works.
+- [ ] Confirm generating the skill did not revoke the proxy's normal `SKILL.md` key, and regenerating the normal key does not revoke the GitHub automation key.
 - [ ] Confirm the downloaded skill is not publicly accessible from the application.
 
 ### C. Real GitHub read operations
@@ -81,7 +82,7 @@ Using the real GitHub proxy and its generated skill:
 - [ ] Switch the proxy back on.
 - [ ] Revoke the generated skill key.
 - [ ] Confirm requests using that key fail.
-- [ ] Confirm the original proxy key remains active unless separately revoked.
+- [ ] Confirm the normal `SKILL.md` key remains active; revoking the GitHub automation key affects only `service:github`.
 
 ### G. Responsive browser pass
 

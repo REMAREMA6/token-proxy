@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS proxy_keys (
   proxy_id UUID NOT NULL REFERENCES proxies(id) ON DELETE CASCADE,
   key_hash BYTEA NOT NULL UNIQUE,
   key_prefix TEXT NOT NULL,
+  -- Key slot: 'direct' for the normal SKILL.md, 'service:<id>' for an automation skill.
+  -- Each slot holds at most one active key; generating a slot's file revokes only that slot.
+  scope TEXT NOT NULL DEFAULT 'direct',
   revoked_at TIMESTAMPTZ,
   last_used_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT now()
@@ -47,3 +50,6 @@ CREATE TABLE IF NOT EXISTS request_logs (
 CREATE INDEX IF NOT EXISTS request_logs_proxy_created_idx ON request_logs(proxy_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS proxy_keys_proxy_idx ON proxy_keys(proxy_id);
 CREATE INDEX IF NOT EXISTS proxies_user_idx ON proxies(user_id);
+
+-- Additive migration: key slots. Safe to re-run; existing keys become 'direct'.
+ALTER TABLE proxy_keys ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT 'direct';

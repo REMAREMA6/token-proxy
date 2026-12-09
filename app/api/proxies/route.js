@@ -84,8 +84,8 @@ export async function POST(req) {
 
   const key = generateProxyKey();
   await sql`
-    INSERT INTO proxy_keys (proxy_id, key_hash, key_prefix)
-    VALUES (${proxy.id}, ${hex(hashProxyKey(key))}::bytea, ${keyPrefix(key)})
+    INSERT INTO proxy_keys (proxy_id, key_hash, key_prefix, scope)
+    VALUES (${proxy.id}, ${hex(hashProxyKey(key))}::bytea, ${keyPrefix(key)}, 'direct')
   `;
 
   const origin = publicOrigin(req);

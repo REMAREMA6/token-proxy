@@ -13,6 +13,13 @@ export default function GitHubAutomation({ proxies = [] }) {
   async function generate(e) {
     e.preventDefault();
     if (!proxyId) return;
+    const proxy = proxies.find((p) => p.id === proxyId);
+    const ok = window.confirm(
+      `Generate the GitHub automation SKILL.md for "${proxy?.name || "this proxy"}"?\n\n` +
+        "This replaces the key inside your previous GitHub automation SKILL.md — that file stops working.\n" +
+        "Your normal proxy SKILL.md is not affected."
+    );
+    if (!ok) return;
     setBusy(true);
     setError("");
     try {
@@ -39,7 +46,7 @@ export default function GitHubAutomation({ proxies = [] }) {
     return (
       <section className="card">
         <div className="card-body" style={{ paddingTop: 26 }}>
-          <div className="note">A separate key has been issued for this skill. Existing keys have not been revoked. The key is shown only once; keep the downloaded file private.</div>
+          <div className="note">This replaced the key from your previous GitHub automation SKILL.md — that file no longer works. Your normal proxy SKILL.md is unaffected. The new key is shown only once; keep the downloaded file private.</div>
           <h2 style={{ fontSize: 20, marginBottom: 8 }}>Skill ready for {result.proxy_name}</h2>
           <p className="muted">Give this file to your AI agent. It explains how to use GitHub through the existing proxy_request MCP tool.</p>
           <div className="actions">
@@ -86,7 +93,7 @@ export default function GitHubAutomation({ proxies = [] }) {
         </div>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         <div className="actions">
-          <span className="muted" role="status">{busy ? "Generating your skill…" : "A separate key will be issued for this skill."}</span>
+          <span className="muted" role="status">{busy ? "Generating your skill…" : "Replaces the previous GitHub automation key. Your normal SKILL.md is unaffected."}</span>
           <button className="btn btn-primary" disabled={busy || !proxyId}>{busy ? "Generating…" : "Generate SKILL.md"}</button>
         </div>
       </div>

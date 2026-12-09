@@ -23,15 +23,17 @@ export async function POST(req, ctx) {
   `;
   if (!proxy) return Response.json({ error: "Not found" }, { status: 404 });
 
+  // Key slots are independent: regenerating the normal SKILL.md revokes only the
+  // previous 'direct' key. A service skill key (e.g. 'service:github') is not affected.
   await sql`
     UPDATE proxy_keys SET revoked_at = now()
-    WHERE proxy_id = ${id} AND revoked_at IS NULL
+    WHERE proxy_id = ${id} AND revoked_at IS NULL AND scope = 'direct'
   `;
 
   const key = generateProxyKey();
   await sql`
-    INSERT INTO proxy_keys (proxy_id, key_hash, key_prefix)
-    VALUES (${proxy.id}, ${hex(hashProxyKey(key))}::bytea, ${keyPrefix(key)})
+    INSERT INTO proxy_keys (proxy_id, key_hash, key_prefix, scope)
+    VALUES (${proxy.id}, ${hex(hashProxyKey(key))}::bytea, ${keyPrefix(key)}, 'direct')
   `;
 
   const origin = publicOrigin(req);
