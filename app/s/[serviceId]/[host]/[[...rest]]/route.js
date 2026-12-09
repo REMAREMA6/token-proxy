@@ -112,7 +112,15 @@ async function run(req, ctx) {
   headers.set("authorization", "Bearer " + token);
 
   // Host comes only from the matched service_hosts database row, never from request headers.
-  const target = "https://" + allowed.host + path + search;
+  let target;
+  const testOrigin = process.env.CI === "true" && process.env.NODE_ENV !== "production" ? process.env.TEST_UPSTREAM_ORIGIN : "";
+  if (testOrigin) {
+    const parsed = new URL(testOrigin);
+    if (parsed.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(parsed.hostname)) return err(500, "Invalid test upstream configuration");
+    target = parsed.origin + path + search;
+  } else {
+    target = "https://" + allowed.host + path + search;
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let upstream;
@@ -152,9 +160,12 @@ async function run(req, ctx) {
   try {
     await sql`UPDATE service_keys SET last_used_at = now() WHERE id = ${matchedKeyId}`;
   } catch {}
-  return new Response(method === "HEAD" ? null : output, {
-    status: upstream.status, headers: { "content-type": contentType },
-  });
+  const responseHeaders = new Headers({ "content-type": contentType });
+  for (const name of ["link", "x-accepted-github-permissions", "x-github-sso", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "x-ratelimit-used", "retry-after"]) {
+    const value = upstream.headers.get(name);
+    if (value) responseHeaders.set(name, value);
+  }
+  return new Response(method === "HEAD" ? null : output, { status: upstream.status, headers: responseHeaders });
 }
 async function handle(req, ctx) {
   try { return await run(req, ctx); }

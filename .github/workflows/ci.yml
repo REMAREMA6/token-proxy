@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, work/services-data-model, work/service-request-route, work/direct-services]
+    branches: [main, work/services-data-model, work/service-request-route, work/direct-services, work/github-automation-service]
   pull_request:
     branches: [main]
 permissions:
@@ -92,7 +92,14 @@ jobs:
         run: node scripts/test-services-migration.mjs
       - name: Start app against isolated migrated database and test legacy /p route
         run: |
-          NODE_ENV=test npx next dev --hostname 127.0.0.1 > /tmp/token-proxy-next.log 2>&1 &
+          node scripts/mock-github-api.mjs > /tmp/token-proxy-mock-github.log 2>&1 &
+          echo $! > /tmp/token-proxy-mock-github.pid
+          for attempt in $(seq 1 20); do
+            if curl --silent --fail http://127.0.0.1:4010/user/repos >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --silent --fail http://127.0.0.1:4010/user/repos >/dev/null
+          TEST_UPSTREAM_ORIGIN=http://127.0.0.1:4010 NODE_ENV=test npx next dev --hostname 127.0.0.1 > /tmp/token-proxy-next.log 2>&1 &
           echo $! > /tmp/token-proxy-next.pid
           for attempt in $(seq 1 40); do
             if curl --silent --fail http://127.0.0.1:3000/login >/dev/null; then
@@ -114,5 +121,11 @@ jobs:
           if ! node scripts/test-direct-services.mjs; then
             echo "Direct service acceptance test failed; server log follows:"
             cat /tmp/token-proxy-next.log
+            exit 1
+          fi
+          if ! node scripts/test-github-automation.mjs; then
+            echo "GitHub automation acceptance test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            cat /tmp/token-proxy-mock-github.log
             exit 1
           fi
