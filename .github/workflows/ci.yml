@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, work/services-data-model, work/service-request-route, work/direct-services, work/github-automation-service]
+    branches: [main, work/services-data-model, work/service-request-route, work/direct-services, work/github-automation-service, work/ai-helper]
   pull_request:
     branches: [main]
 permissions:
