@@ -162,7 +162,19 @@ jobs:
           const data = await response.json();
           const answer = data?.choices?.[0]?.message?.content;
           if (typeof answer !== "string" || !answer.trim()) {
-            console.error("Kilo Gateway returned no assistant text.");
+            const choice = data?.choices?.[0];
+            const message = choice?.message;
+            console.error("Kilo Gateway returned no assistant text; safe response diagnostics:", JSON.stringify({
+              topLevelKeys: Object.keys(data || {}),
+              model: data?.model,
+              choiceKeys: choice ? Object.keys(choice) : [],
+              finishReason: choice?.finish_reason,
+              messageKeys: message ? Object.keys(message) : [],
+              contentType: typeof message?.content,
+              contentIsNull: message?.content === null,
+              usage: data?.usage,
+              error: data?.error?.message
+            }));
             process.exit(1);
           }
           console.log("Kilo Gateway authenticated and the configured model returned a response.");
