@@ -99,6 +99,7 @@ assert.deepEqual(before,{users:2,proxies:3,secrets:3,proxy_keys:5,request_logs:3
 console.log("PRE-MIGRATION ROW COUNTS:",JSON.stringify(before));
 
 psql(["-q","-f","scripts/migrations/001_services.sql"]);
+psql(["-q","-f","scripts/migrations/002_automation_template.sql"]);
 const after=counts(legacyTables);
 assert.deepEqual(after,before,"legacy table row counts changed during migration");
 assert.deepEqual(legacySnapshot(),beforeLegacySnapshot,"legacy row contents changed during migration");
@@ -115,12 +116,14 @@ console.log("PASS: first migration preserved every legacy table row and created 
 
 const firstSnapshot=snapshot();
 psql(["-q","-f","scripts/migrations/001_services.sql"]);
+psql(["-q","-f","scripts/migrations/002_automation_template.sql"]);
 assert.deepEqual(snapshot(),firstSnapshot,"second migration changed database state");
 console.log("PASS: second migration changed nothing (full table snapshots identical).");
 
 run(`UPDATE services SET name='Renamed after migration' WHERE proxy_id='${fixtureProxyId}'`);
 run("DELETE FROM services WHERE proxy_id='00000000-0000-4000-8000-000000000102'");
 psql(["-q","-f","scripts/migrations/001_services.sql"]);
+psql(["-q","-f","scripts/migrations/002_automation_template.sql"]);
 assert.equal(rows("SELECT count(*)::int AS n FROM services")[0].n,2,"rerun recreated a renamed/deleted service");
 assert.equal(rows("SELECT count(*)::int AS n FROM services WHERE name='Renamed after migration'")[0].n,1);
 assert.equal(rows("SELECT count(*)::int AS n FROM services WHERE proxy_id='00000000-0000-4000-8000-000000000102'")[0].n,0);
