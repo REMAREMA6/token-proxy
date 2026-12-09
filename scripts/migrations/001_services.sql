@@ -1,6 +1,12 @@
 -- Add independent services, allowed hosts and per-service credentials.
--- Safe to run against an existing database: all changes are additive and repeatable.
+-- The ledger and backfill are committed atomically. A later rerun never
+-- recreates a service that an owner has renamed or deleted.
 BEGIN;
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version TEXT PRIMARY KEY,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 ALTER TABLE proxies ALTER COLUMN host DROP NOT NULL;
 
@@ -40,29 +46,27 @@ CREATE INDEX IF NOT EXISTS service_keys_service_idx ON service_keys(service_id);
 CREATE INDEX IF NOT EXISTS services_user_idx ON services(user_id);
 CREATE INDEX IF NOT EXISTS services_proxy_idx ON services(proxy_id);
 
--- Preserve each existing proxy host as a Direct service. Do not modify or delete
--- the original proxy, encrypted token, proxy keys, or request history.
-INSERT INTO services (user_id, name, type, proxy_id)
-SELECT p.user_id, p.name, 'direct', p.id
-FROM proxies p
-WHERE p.host IS NOT NULL
-  AND NOT EXISTS (
-    SELECT 1
-    FROM services s
-    WHERE s.proxy_id = p.id
-      AND s.type = 'direct'
-      AND s.name = p.name
-  );
+DO $migration$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM schema_migrations WHERE version = '001_services'
+  ) THEN
+    WITH inserted_services AS (
+      INSERT INTO services (user_id, name, type, proxy_id)
+      SELECT p.user_id, p.name, 'direct', p.id
+      FROM proxies p
+      WHERE p.host IS NOT NULL
+      RETURNING id, proxy_id
+    )
+    INSERT INTO service_hosts (service_id, host)
+    SELECT inserted_services.id, p.host
+    FROM inserted_services
+    JOIN proxies p ON p.id = inserted_services.proxy_id
+    ON CONFLICT (service_id, host) DO NOTHING;
 
--- The host is copied into the new service boundary. The old proxy.host remains
--- populated so previously distributed /p/<proxy_id>/... skills keep working.
-INSERT INTO service_hosts (service_id, host)
-SELECT s.id, p.host
-FROM services s
-JOIN proxies p ON p.id = s.proxy_id
-WHERE s.type = 'direct'
-  AND s.name = p.name
-  AND p.host IS NOT NULL
-ON CONFLICT (service_id, host) DO NOTHING;
+    INSERT INTO schema_migrations (version) VALUES ('001_services');
+  END IF;
+END
+$migration$;
 
 COMMIT;

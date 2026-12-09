@@ -63,6 +63,11 @@ CREATE TABLE IF NOT EXISTS service_keys (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version TEXT PRIMARY KEY,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS request_logs (
   id BIGSERIAL PRIMARY KEY,
   proxy_id UUID NOT NULL REFERENCES proxies(id) ON DELETE CASCADE,
