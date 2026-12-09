@@ -48,7 +48,7 @@ console.log("PASS: GitHub SKILL.md includes API coverage, test-first steps, erro
 async function github(method,path,body,key=firstKey) {
   const options={method,headers:{authorization:"Bearer "+key,accept:"application/vnd.github+json","x-github-api-version":"2022-11-28"}};
   if(body) { options.headers["content-type"]="application/json"; options.body=JSON.stringify(body); }
-  return fetch(base+"/s/"+service.id+"/api.github.com"+path,options);
+  return fetch(base+"/s/"+generatedServiceId+"/api.github.com"+path,options);
 }
 const upstreamAuth=await github("GET","/user");assert.equal(upstreamAuth.status,401);assert.match((await upstreamAuth.json()).message,/Bad credentials/i);
 const repos=await github("GET","/user/repos?per_page=1");
