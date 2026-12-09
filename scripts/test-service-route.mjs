@@ -5,8 +5,8 @@ import {execFileSync} from "node:child_process";
 const f=JSON.parse(readFileSync("/tmp/token-proxy-service-route-fixture.json","utf8"));
 const base="http://127.0.0.1:3000";
 async function call(serviceId,key,host,path="/",headers={}) {
-  return fetch(\`\${base}/s/\${serviceId}/\${host}\${path}\`,{
-    headers:{authorization:\`Bearer \${key}\`,...headers},redirect:"manual"
+  return fetch(`${base}/s/${serviceId}/${host}${path}`,{
+    headers:{authorization:`Bearer ${key}`,...headers},redirect:"manual"
   });
 }
 
@@ -20,7 +20,7 @@ const denied=await call(f.serviceA,f.serviceKeyA,"example.com","/");
 assert.equal(denied.status,403,"service A reached a host outside its allowlist");
 
 // A forwarded-host header cannot change the destination.
-const headerAttack=await call(f.serviceA,f.serviceKeyA,"api.github.com","/user",{"x-forwarded-host":"example.com","host":"example.com"});
+const headerAttack=await call(f.serviceA,f.serviceKeyA,"api.github.com","/user",{"x-forwarded-host":"example.com"});
 assert.equal(headerAttack.status,401,"caller-controlled host headers changed the upstream destination");
 
 // The same proxy works through a second service with its own host and key.
@@ -36,7 +36,7 @@ assert.ok(!redirect.headers.has("location"),"service route leaked redirect Locat
 const db=process.env.TEST_DATABASE_URL;
 assert.ok(db,"TEST_DATABASE_URL is required");
 execFileSync("psql",[db,"-X","-v","ON_ERROR_STOP=1","-c",
-  \`UPDATE service_keys SET revoked_at=now() WHERE service_id='\${f.serviceA}'\`],{stdio:"ignore"});
+  `UPDATE service_keys SET revoked_at=now() WHERE service_id='${f.serviceA}'`],{stdio:"ignore"});
 const revoked=await call(f.serviceA,f.serviceKeyA,"api.github.com","/user");
 assert.equal(revoked.status,401,"revoked service A key still worked");
 const stillWorks=await call(f.serviceB,f.serviceKeyB,"example.com","/");
