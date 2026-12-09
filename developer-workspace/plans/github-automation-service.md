@@ -158,19 +158,26 @@ The exact body representation and validation are implementation details, not out
 
 **Acceptance:** Implementation is complete. Step 1 remains open until the live GitHub acceptance tests above pass with a dedicated test proxy/token.
 
-### Step 2 — GitHub automation service and skill
+### Step 2 — GitHub automation service and skill (implementation added; verification pending)
 
-- [ ] Add the GitHub automation service page.
-- [ ] Let the user select the GitHub proxy that the service will use.
-- [ ] Generate one service-level `SKILL.md`.
-- [ ] Document the owner-approved request contract the agent sends through `proxy_request`.
-- [ ] Include repository operations.
-- [ ] Include pull request operations.
-- [ ] Include GitHub Actions operations.
-- [ ] Include Codespaces operations.
-- [ ] Explain expected responses and how the agent should report results.
+- [x] Add the GitHub automation service page at `/github`.
+- [x] Add the service to the main navigation.
+- [x] List only the signed-in user's proxies whose host is `api.github.com`.
+- [x] Let the user select the GitHub proxy that the service will use.
+- [x] Generate one service-level `SKILL.md` for the selected proxy.
+- [x] Document the owner-approved `proxy_request` contract: `proxy_id`, `proxy_key`, and `body` as an array of literal `gh` arguments.
+- [x] Include repository operations.
+- [x] Include pull request operations and explicit merge/approval safeguards.
+- [x] Include GitHub Actions operations and safeguards for rerun/cancel/dispatch actions.
+- [x] Include Codespaces operations and safeguards for potentially costly or disruptive actions.
+- [x] Explain exit codes, stdout/stderr, failures, and result reporting.
+- [x] Issue a separate proxy key for the generated skill without revoking existing active keys.
+- [ ] Run lint and production build; fix any failures.
+- [ ] Verify the page and generated skill in the browser.
 
-**Acceptance:** The service page produces a complete skill file for the selected GitHub proxy. The file teaches the agent to use the existing `proxy_request` tool; it does not introduce another MCP tool.
+**Implementation note:** Existing proxy keys are stored as hashes and cannot be retrieved. The service therefore issues a new dedicated key for the generated skill and leaves existing keys active. The generated key is shown once in the response and embedded in the downloaded skill file.
+
+**Acceptance:** Pending lint/build and browser verification. The service page must produce a complete skill file for the selected GitHub proxy. The file teaches the agent to use the existing `proxy_request` tool; it does not introduce another MCP tool.
 
 ### Step 3 — Fresh-agent end-to-end test
 
@@ -205,10 +212,10 @@ The exact body representation and validation are implementation details, not out
 
 ## 6. Current status
 
-**Current phase:** Step 0 complete. Step 1 implementation complete; live GitHub acceptance checks pending.
+**Current phase:** Step 0 complete. Step 1 implementation complete; live GitHub acceptance checks pending. Step 2 implementation added; lint/build and browser verification pending.
 
-**Completed:** Repository review; command runner; request-body argument contract; server-side token use; command-only proxy route; six passing unit tests; CI lint and production build.
+**Completed:** Repository review; command runner; request-body argument contract; server-side token use; command-only proxy route; six passing unit tests; GitHub automation page, proxy selection, dedicated skill-key issuance, and service-level SKILL.md content.
 
-**In progress:** Live GitHub tests for repository listing, file reading, branch creation, insufficient permissions and the proxy off switch.
+**Current work:** Verify Step 2 with lint, production build, and browser checks. Step 1 live acceptance tests are intentionally deferred.
 
-**Next:** Run the live acceptance tests against a dedicated disposable GitHub proxy/token. Do not ask the owner to share the token or proxy key in chat.
+**Next:** Finish Step 2 verification. Do not ask the owner to share the token or proxy key in chat.
