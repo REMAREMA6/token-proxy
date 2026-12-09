@@ -99,7 +99,7 @@ test("direct service list and create form render",async({page},testInfo)=>{
  await page.goto("/services");
  await expect(page.getByRole("heading",{name:/your services/i})).toBeVisible();
  await expect(page.getByText("No services yet")).toBeVisible();
- await page.getByRole("link",{name:"Create your first service"}).click();
+ await page.getByRole("link",{name:/direct service/i}).first().click();
  await expect(page).toHaveURL(/\/services\/new/);
  await expect(page.getByRole("heading",{name:/create a direct service/i})).toBeVisible();
  await expect(page.getByLabel("Service name")).toBeVisible();
@@ -154,3 +154,19 @@ for(const [url,heading] of [["/activity","Activity"],["/how",/how it works/i]]){
   await captureAndValidate(page,url.slice(1)+"-"+testInfo.project.name);
  });
 }
+
+test("automation creation options render and GitHub host is fixed",async({page},testInfo)=>{
+ await addFixtureSession(page);await page.goto("/services/new?type=github");
+ await expect(page.getByRole("heading",{name:/create a github automation/i})).toBeVisible();
+ await expect(page.getByText("Built-in service")).toBeVisible();
+ await expect(page.getByText("api.github.com",{exact:true})).toBeVisible();
+ await expect(page.getByLabel("Token / proxy")).toBeVisible();
+ await expect(page.getByLabel("Allowed hosts")).toHaveCount(0);
+ await expect(page.getByLabel("Service name")).toHaveCount(0);
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);expect(overflow).toBe(false);
+ await captureAndValidate(page,"github-automation-"+testInfo.project.name);
+ await page.goto("/services/new?type=automation");
+ await expect(page.getByRole("heading",{name:/create a custom automation/i})).toBeVisible();
+ await expect(page.getByLabel("Service name")).toBeVisible();await expect(page.getByLabel("Allowed hosts")).toBeVisible();
+ await captureAndValidate(page,"custom-automation-"+testInfo.project.name);
+});
