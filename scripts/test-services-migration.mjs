@@ -105,7 +105,7 @@ psql(["-q","-f","scripts/migrations/003_user_ai_providers.sql"]);
 const after=counts(legacyTables);
 assert.deepEqual(after,before,"legacy table row counts changed during migration");
 assert.deepEqual(legacySnapshot(),beforeLegacySnapshot,"legacy row contents changed during migration");
-const afterAll=counts([...legacyTables,"services","service_hosts","service_keys","schema_migrations"]);
+const afterAll=counts([...legacyTables,"services","service_hosts","service_keys","schema_migrations","user_ai_providers"]);
 assert.deepEqual(afterAll,{users:2,proxies:3,secrets:3,proxy_keys:5,request_logs:3,services:3,service_hosts:3,service_keys:0,schema_migrations:3,user_ai_providers:0});
 console.log("POST-MIGRATION ROW COUNTS:",JSON.stringify(afterAll));
 console.log("PASS: every legacy row is unchanged, and all post-migration table counts match expected values.");
