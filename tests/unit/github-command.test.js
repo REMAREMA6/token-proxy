@@ -72,3 +72,13 @@ test("rejects malformed arguments", async () => {
   await assert.rejects(runGhCommand(["repo", 4], "secret-token-for-test"), /non-empty string/);
   await assert.rejects(runGhCommand([], "secret-token-for-test"), /between 1 and 100/);
 });
+
+test("rejects GitHub CLI extensions before spawning", async () => {
+  await assert.rejects(
+    runGhCommand(["extension", "install", "owner/name"], "secret-token-for-test", {
+      spawnImpl: () => assert.fail("must not spawn"),
+      mkdtempImpl: async () => assert.fail("must not create temp directory"),
+    }),
+    /extensions are not allowed/
+  );
+});
