@@ -104,7 +104,7 @@ const after=counts(legacyTables);
 assert.deepEqual(after,before,"legacy table row counts changed during migration");
 assert.deepEqual(legacySnapshot(),beforeLegacySnapshot,"legacy row contents changed during migration");
 const afterAll=counts([...legacyTables,"services","service_hosts","service_keys","schema_migrations"]);
-assert.deepEqual(afterAll,{users:2,proxies:3,secrets:3,proxy_keys:5,request_logs:3,services:3,service_hosts:3,service_keys:0,schema_migrations:1});
+assert.deepEqual(afterAll,{users:2,proxies:3,secrets:3,proxy_keys:5,request_logs:3,services:3,service_hosts:3,service_keys:0,schema_migrations:2});
 console.log("POST-MIGRATION ROW COUNTS:",JSON.stringify(afterAll));
 console.log("PASS: every legacy row is unchanged, and all post-migration table counts match expected values.");
 const mapping=rows(`SELECT count(*)::int AS n FROM proxies p WHERE p.host IS NOT NULL AND (SELECT count(*) FROM services s JOIN service_hosts h ON h.service_id=s.id WHERE s.proxy_id=p.id AND s.type='direct' AND h.host=p.host)=1`)[0].n;
