@@ -127,7 +127,7 @@ test("authenticated dashboard renders with isolated fixture data",async({page},t
  await expect(page.getByText("GitHub production")).toBeVisible();
  await expect(page.getByText("api.github.com",{exact:true})).toBeVisible();
  await expect(page.getByRole("switch",{name:"GitHub production access"})).toHaveAttribute("aria-checked","true");
- await expect(page.getByRole("heading",{name:"Services"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Services",exact:true})).toBeVisible();
  await expect(page.getByRole("link",{name:"All services"})).toHaveAttribute("href","/services");
  await expect(page.getByText("No services yet")).toBeVisible();
  await expect(page.getByRole("link",{name:"Create a service"})).toHaveAttribute("href","/services/new");
