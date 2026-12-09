@@ -55,7 +55,7 @@ The real API token is never in the `SKILL.md`. The service adds it to the upstre
 
 ## The workspace helper
 
-The helper icon in the corner opens a chat panel. It can use workspace names, allowed hosts, proxy on/off status and recent request metadata to suggest a name or the next click.
+The helper icon opens a chat panel. Each account configures its own AI provider, model and API key under AI provider settings. Supported native providers are OpenAI, Anthropic, Google Gemini, OpenRouter and Kilo; other OpenAI-compatible services can use a custom HTTPS endpoint. The helper uses only the signed-in account encrypted key.
 
 The helper is read-only. It cannot create, edit or delete proxies or services, and it never receives real tokens or keys.
 
@@ -88,11 +88,11 @@ Other protections include owner-scoped management routes, host allowlisting, no 
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | Neon Postgres connection string |
-| `MASTER_KEY` | 32 random bytes, base64; wraps the per-token encryption keys |
+| `MASTER_KEY` | 32 random bytes, base64; wraps per-token and per-user AI provider encryption keys |
 | `SESSION_SECRET` | Signs the httpOnly session cookie |
-| `KILOGATE` | Server-side Kilo Gateway API key used by the AI helper |
 
-Set production values in the hosting provider's environment settings. A GitHub Actions secret is available to workflows only; it does not automatically configure the Render service. Never commit or log secret values.
+
+Set production values in the hosting provider's environment settings. Never commit or log secret values.
 
 ## Develop
 
@@ -103,17 +103,17 @@ cp .env.example .env.local
 npm run dev
 ```
 
-The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`.
+The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`. The Render Docker container applies the idempotent per-user AI provider migration (`003_user_ai_providers.sql`) at startup before Next.js starts.
 
 ## Tests
 
-GitHub Actions runs lint, production build, responsive browser tests, migration/legacy-route verification and isolated acceptance tests for token creation, service host restrictions, service-key rotation, GitHub automation and the live AI helper when its workflow secret is configured.
+GitHub Actions runs lint, production build, responsive browser tests, migration/legacy-route verification and isolated acceptance tests for token creation, service host restrictions, service-key rotation, GitHub automation and isolated helper tests using synthetic credentials and mocked provider endpoints.
 
 Use synthetic credentials and an isolated test database. Never run destructive tests against the production database or print real secrets.
 
 ## Deploy
 
-The app is hosted on Render as a Docker web service. Push to `main` to trigger the configured deployment. Configure `DATABASE_URL`, `MASTER_KEY`, `SESSION_SECRET` and `KILOGATE` in the Render service environment.
+The app is hosted on Render as a Docker web service. Push to `main` to trigger the configured deployment. Configure `DATABASE_URL`, `MASTER_KEY` and `SESSION_SECRET` in the Render service environment. The container applies migration 003 before serving requests. Users configure their own AI provider credentials inside the app.
 
 ## Legacy route
 

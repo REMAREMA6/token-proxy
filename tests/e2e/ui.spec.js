@@ -160,7 +160,7 @@ test("read-only AI helper opens, suggests, and sends chat without workspace data
  expect(overflow).toBe(false);
  await captureAndValidate(page,"ai-helper-"+testInfo.project.name);
 });
-test("AI helper API rejects unauthenticated access and reports missing server AI configuration",async({page,request})=>{
+test("AI helper API rejects unauthenticated access and reports missing per-user provider configuration",async({page,request})=>{
  const unauth=await request.post("/api/helper",{data:{messages:[{role:"user",content:"What next?"}]}});
  expect(unauth.status()).toBe(401);
  await addFixtureSession(page);
@@ -170,7 +170,7 @@ test("AI helper API rejects unauthenticated access and reports missing server AI
  expect(oversized.status()).toBe(413);
  const signedIn=await page.request.post("/api/helper",{data:{messages:[{role:"user",content:"What next?"}]}});
  expect(signedIn.status()).toBe(503);
- expect((await signedIn.json()).error).toMatch(/KILOGATE/);
+ expect((await signedIn.json()).error).toMatch(/Connect your AI provider/);
 });
 test("workspace navigation reaches services, activity and how it works",async({page},testInfo)=>{
  await addFixtureSession(page);

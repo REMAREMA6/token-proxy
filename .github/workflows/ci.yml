@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, work/services-data-model, work/service-request-route, work/direct-services, work/github-automation-service, work/ai-helper]
+    branches: [main, work/services-data-model, work/service-request-route, work/direct-services, work/github-automation-service, work/ai-helper, work/per-user-ai-provider-support]
   pull_request:
     branches: [main]
 permissions:
@@ -73,7 +73,6 @@ jobs:
       TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       SESSION_SECRET: ci-only-not-a-real-secret
-      KILOGATE: ${{ secrets.KILOGATE }}
       CI: true
     steps:
       - name: Checkout
@@ -130,62 +129,5 @@ jobs:
             cat /tmp/token-proxy-mock-github.log
             exit 1
           fi
-          if ! node scripts/test-helper-live.mjs; then
-            echo "Live AI helper route test failed; server log follows:"
-            cat /tmp/token-proxy-next.log
-            exit 1
-          fi
+          node scripts/test-ai-provider.mjs
 
-  kilo-gateway-smoke:
-    name: Kilo Gateway live model check
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    env:
-      KILOGATE: ${{ secrets.KILOGATE }}
-    steps:
-      - name: Call the configured Kilo model
-        if: ${{ env.KILOGATE != '' }}
-        run: |
-          node --input-type=module <<'NODE'
-          const response = await fetch("https://ai-gateway.kilo.ai/api/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${process.env.KILOGATE}`,
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-              model: "meta/muse-ember-1.1:free",
-              messages: [{ role: "user", content: "Reply with exactly: KILO_GATEWAY_OK" }],
-              max_tokens: 512,
-              reasoning: { effort: "minimal" },
-              stream: false
-            }),
-            signal: AbortSignal.timeout(300000)
-          });
-          if (!response.ok) {
-            console.error(`Kilo Gateway returned HTTP ${response.status}.`);
-            process.exit(1);
-          }
-          const data = await response.json();
-          const answer = data?.choices?.[0]?.message?.content;
-          if (typeof answer !== "string" || !answer.trim() || !answer.includes("KILO_GATEWAY_OK")) {
-            const choice = data?.choices?.[0];
-            const message = choice?.message;
-            console.error("Kilo Gateway returned no assistant text; safe response diagnostics:", JSON.stringify({
-              topLevelKeys: Object.keys(data || {}),
-              model: data?.model,
-              choiceKeys: choice ? Object.keys(choice) : [],
-              finishReason: choice?.finish_reason,
-              messageKeys: message ? Object.keys(message) : [],
-              contentType: typeof message?.content,
-              contentIsNull: message?.content === null,
-              usage: data?.usage,
-              error: data?.error?.message
-            }));
-            process.exit(1);
-          }
-          console.log("Kilo Gateway authenticated and the configured model returned a response.");
-          NODE
-      - name: Explain skipped provider check
-        if: ${{ env.KILOGATE == '' }}
-        run: echo "KILOGATE is not available to this workflow run; live provider check skipped."

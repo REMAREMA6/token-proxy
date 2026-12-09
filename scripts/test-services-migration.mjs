@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {writeFileSync} from "node:fs";
-import {sealToken} from "../lib/crypto.js";
+import {sealToken,sealUserSecret,openUserSecret} from "../lib/crypto.js";
 import {generateProxyKey,hashProxyKey} from "../lib/proxykey.js";
 
 // This script destroys and recreates the public schema. Refuse every target
@@ -37,7 +37,8 @@ const snapshot=()=>rows(`SELECT json_build_object(
  'services',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY id),'[]'::json) FROM services t),
  'service_hosts',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY service_id,host),'[]'::json) FROM service_hosts t),
  'service_keys',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY id),'[]'::json) FROM service_keys t),
- 'schema_migrations',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY version),'[]'::json) FROM schema_migrations t)
+ 'schema_migrations',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY version),'[]'::json) FROM schema_migrations t),
+ 'user_ai_providers',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY user_id),'[]'::json) FROM user_ai_providers t)
 ) AS state`);
 const legacySnapshot=()=>rows(`SELECT json_build_object(
  'users',(SELECT COALESCE(json_agg(json_build_object('id',t.id,'email',t.email,'password_hash',t.password_hash,'created_at',t.created_at) ORDER BY t.id),'[]'::json) FROM users t),
@@ -100,11 +101,12 @@ console.log("PRE-MIGRATION ROW COUNTS:",JSON.stringify(before));
 
 psql(["-q","-f","scripts/migrations/001_services.sql"]);
 psql(["-q","-f","scripts/migrations/002_automation_template.sql"]);
+psql(["-q","-f","scripts/migrations/003_user_ai_providers.sql"]);
 const after=counts(legacyTables);
 assert.deepEqual(after,before,"legacy table row counts changed during migration");
 assert.deepEqual(legacySnapshot(),beforeLegacySnapshot,"legacy row contents changed during migration");
-const afterAll=counts([...legacyTables,"services","service_hosts","service_keys","schema_migrations"]);
-assert.deepEqual(afterAll,{users:2,proxies:3,secrets:3,proxy_keys:5,request_logs:3,services:3,service_hosts:3,service_keys:0,schema_migrations:2});
+const afterAll=counts([...legacyTables,"services","service_hosts","service_keys","schema_migrations","user_ai_providers"]);
+assert.deepEqual(afterAll,{users:2,proxies:3,secrets:3,proxy_keys:5,request_logs:3,services:3,service_hosts:3,service_keys:0,schema_migrations:3,user_ai_providers:0});
 console.log("POST-MIGRATION ROW COUNTS:",JSON.stringify(afterAll));
 console.log("PASS: every legacy row is unchanged, and all post-migration table counts match expected values.");
 const mapping=rows(`SELECT count(*)::int AS n FROM proxies p WHERE p.host IS NOT NULL AND (SELECT count(*) FROM services s JOIN service_hosts h ON h.service_id=s.id WHERE s.proxy_id=p.id AND s.type='direct' AND h.host=p.host)=1`)[0].n;
@@ -117,6 +119,7 @@ console.log("PASS: first migration preserved every legacy table row and created 
 const firstSnapshot=snapshot();
 psql(["-q","-f","scripts/migrations/001_services.sql"]);
 psql(["-q","-f","scripts/migrations/002_automation_template.sql"]);
+psql(["-q","-f","scripts/migrations/003_user_ai_providers.sql"]);
 assert.deepEqual(snapshot(),firstSnapshot,"second migration changed database state");
 console.log("PASS: second migration changed nothing (full table snapshots identical).");
 
@@ -124,6 +127,7 @@ run(`UPDATE services SET name='Renamed after migration' WHERE proxy_id='${fixtur
 run("DELETE FROM services WHERE proxy_id='00000000-0000-4000-8000-000000000102'");
 psql(["-q","-f","scripts/migrations/001_services.sql"]);
 psql(["-q","-f","scripts/migrations/002_automation_template.sql"]);
+psql(["-q","-f","scripts/migrations/003_user_ai_providers.sql"]);
 assert.equal(rows("SELECT count(*)::int AS n FROM services")[0].n,2,"rerun recreated a renamed/deleted service");
 assert.equal(rows("SELECT count(*)::int AS n FROM services WHERE name='Renamed after migration'")[0].n,1);
 assert.equal(rows("SELECT count(*)::int AS n FROM services WHERE proxy_id='00000000-0000-4000-8000-000000000102'")[0].n,0);
@@ -156,3 +160,11 @@ writeFileSync("/tmp/token-proxy-service-route-fixture.json",JSON.stringify({
  serviceA,serviceB,serviceKeyA,serviceKeyB,proxyId:fixtureProxyId
 }),{mode:0o600});
 console.log("SERVICE_ROUTE_FIXTURE_READY: two services share one proxy and have distinct host allowlists and keys.");
+
+// Verify user credentials are separately encrypted and cannot be moved between accounts.
+const aliceKey=sealUserSecret("synthetic-alice-key","00000000-0000-4000-8000-000000000001");
+const bobKey=sealUserSecret("synthetic-bob-key","00000000-0000-4000-8000-000000000002");
+assert.equal(openUserSecret({ciphertext:aliceKey.ciphertext,nonce:aliceKey.nonce,authTag:aliceKey.authTag,encryptedDek:aliceKey.encryptedDek},"00000000-0000-4000-8000-000000000001"),"synthetic-alice-key");
+assert.equal(openUserSecret({ciphertext:bobKey.ciphertext,nonce:bobKey.nonce,authTag:bobKey.authTag,encryptedDek:bobKey.encryptedDek},"00000000-0000-4000-8000-000000000002"),"synthetic-bob-key");
+assert.throws(()=>openUserSecret({ciphertext:aliceKey.ciphertext,nonce:aliceKey.nonce,authTag:aliceKey.authTag,encryptedDek:aliceKey.encryptedDek},"00000000-0000-4000-8000-000000000002"));
+console.log("PASS: user AI credentials decrypt only for their owning account; cross-account ciphertext swapping fails.");

@@ -128,6 +128,11 @@ td code{display:inline-block;min-width:11ch;overflow-wrap:anywhere}
 .auth-card .btn-primary{width:100%;margin-top:22px;min-height:48px}
 
 @media(max-width:900px){
+ .topbar{gap:16px;padding-left:16px;padding-right:16px}
+ .nav{gap:12px;font-size:12px;white-space:nowrap}
+ .top-actions{gap:10px}
+ .top-actions .logout-top{display:none}
+ .top-actions .btn-primary{padding:8px 14px}
  .row{grid-template-columns:minmax(0,1fr) auto;padding:18px;gap:12px}
  .row .spark{justify-self:end}
  .row .go{display:none}

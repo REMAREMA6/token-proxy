@@ -1,6 +1,6 @@
 # Services plan: tokens, proxies, and user-made services
 
-Status: IMPLEMENTATION IN PROGRESS. Jobs A–F are complete; Job G (navigation, tests and docs) is not started.
+Status: FINAL VERIFICATION COMPLETE. Jobs A–G are implemented, merged, and their acceptance evidence is recorded below. Post-merge CI on the final Job G merge commit passed all three jobs. The external Render deployment was not independently verified in this review.
 Written from conversations with the owner (Victor). Read `AGENTS.md` first. Its rules (never delete real user data, never log secrets) apply to everything below.
 
 ## 1. The model in plain words
@@ -128,8 +128,8 @@ Last updated: 2026-12-09
 | TS-05 | D: Direct service create, edit, generate (new key, old revoked), delete | Done | PR #11 merged into `main` as `1b1e4e71b5be91b8e61b38eb6dfbce9bf778166b`. Final-head CI run #193 passed both migration/legacy-route verification and lint/build/browser verification on `ca7dc09242f874cae7e4e966705a7a88b459488d`; Job D integration acceptance passed on implementation head `73c1666`. The acceptance test created a service, downloaded the three-part SKILL.md twice, proved the first key was revoked and second authenticated, edited hosts (old blocked/new allowed), deleted the service, confirmed its hosts/keys were removed while the legacy proxy still worked and encrypted token remained, and confirmed no SKILL.md database column. |
 | TS-06 | E: Automation service and built-in GitHub automation | Done | PR #12 merged into `main` as `2ea72b84a2dfc7f0727158bf52c8234ef3b2c371`. Final CI run #206 (`48339359969`) passed both jobs on the final PR head `3575befa2cf6f9aeb4c19bace4bcb84e9c609591`: lint, production build, responsive browser/screenshot tests, migration preservation/rerun, legacy `/p` route, Job C service-route checks, Job D direct-service acceptance, and Job E GitHub automation acceptance. Isolated mock test verified repository listing, issue creation, permission-denied diagnostics, service-key rotation, and proxy preservation. No real GitHub token or repository was used. |
 | TS-07 | F: AI helper (icon and chat panel, suggestions only) | Done | Draft PR #13 on `work/ai-helper`. `/api/helper` authenticates the owner and queries only proxy/service names, on/off status, allowed hosts and recent request method/path/status/time. It has no write SQL/tools, rejects browser-supplied context, bounds requests/messages, and uses server-side `KILOGATE` with Kilo Gateway model `meta/muse-ember-1.1:free` at the documented endpoint. CI run #268 (`48350615942`) and PR run #269 (`48350626539`) passed all jobs: lint, production build, 91 responsive browser checks across seven viewport projects, migration/legacy/service/direct/GitHub acceptance, live Kilo provider smoke test, and a live authenticated `/api/helper` request returning a real model reply using synthetic CI workspace data. The Kilo catalog flags this free model as potentially using prompts to improve services; do not send confidential workspace data. Render still needs its own `KILOGATE` environment variable for deployed replies. No key is committed or logged. |
-| TS-08 | G: Navigation, tests, `README.md` and `/how` page | In progress | On `work/navigation-tests-docs`. Added a home-page services overview alongside proxies and the helper icon; rewrote `/how` and `README.md` to describe tokens, proxies, services, the fixed access part and optional saved text, allowed hosts, service-key rotation and generated-file non-storage; added responsive home/navigation e2e assertions. Final CI verification is pending. |
-| TS-09 | Final check: each job meets its "Done when" line | Not started | Coordinator signs off |
+| TS-08 | G: Navigation, tests, `README.md` and `/how` page | Done | PR #14 merged to `main` as `8ac1abd3e2839c66922a9c80ce47399f7aef89db`. Final PR CI run #284 (`48363607191`) passed all three jobs: migration preservation/rerun and legacy `/p` route; live Kilo model check; lint, production build, Chromium browser tests and screenshot validation. Home services overview, responsive navigation coverage, `/how`, README and tracker updates are included. |
+| TS-09 | Final check: each job meets its "Done when" line | Done | Reviewed recorded acceptance evidence for Jobs A–G and verified post-merge CI run #285 (`48369797282`) on `main` commit `8ac1abd3e2839c66922a9c80ce47399f7aef89db`: migration/legacy-route verification, live Kilo model check, lint, production build, Chromium browser tests and screenshot validation all passed. External Render deployment could not be independently verified; CI success does not prove deployed runtime health. No production data was modified. |
 
 ### Running log
 - 2026-12-09: Job G implementation pass added the home-page services overview, refreshed the `/how` guide and README to match the service model, and added e2e checks for the home services area and responsive navigation. Final lint/build/browser and full integration CI verification are still pending.
@@ -154,3 +154,34 @@ Last updated: 2026-12-09
 
 
 - 2026-12-09: Owner confirmed the GitHub Actions secret name `KILOGATE` and selected Kilo model `meta/muse-ember-1.1:free`. The first smoke test exposed a token-budget issue: reasoning consumed all output tokens, leaving no assistant text. Limited reasoning to `minimal` and raised the output budget. CI run #268 (`48350615942`) and PR run #269 (`48350626539`) then passed the live provider smoke test and an authenticated live `/api/helper` route test using synthetic CI workspace data; both returned assistant text. Lint, production build, browser checks and all migration/legacy/service/direct/GitHub acceptance tests also passed. Job F is complete. The Render service still needs its own `KILOGATE` environment variable before deployed replies work.
+
+- 2026-12-09: Job G PR #14 marked ready and squash-merged to `main` as `8ac1abd3e2839c66922a9c80ce47399f7aef89db`. Final PR CI run #284 (`48363607191`) completed successfully: all three jobs passed, including migration/legacy route verification, live Kilo model check, lint, production build, browser tests and screenshot validation. Completed final acceptance review on `work/final-verification` from merged `main`; checked recorded Done-when evidence for Jobs A–G and post-merge CI run #285. All three CI jobs passed. External Render runtime health could not be independently verified. Marked TS-09 Done with that limitation recorded.
+
+
+## Follow-up: per-user AI provider configuration (required correction)
+
+The original Job F implementation does not satisfy the product requirement that each user supplies their own AI provider credentials. It currently depends on the single deployment-wide `KILOGATE` secret. Do not treat that implementation as the final provider architecture.
+
+### Job I — User-owned AI provider settings
+
+Status: In progress on `work/per-user-ai-provider-support`, branched from the Job H review branch so the final-verification record is preserved.
+
+Requirements:
+- Each account can configure its own AI provider, API key, model, and provider endpoint where applicable.
+- Support common providers with their native authentication/request formats (at minimum OpenAI, Anthropic, Google Gemini, OpenRouter, and Kilo) and a custom OpenAI-compatible endpoint for other compatible providers. Do not claim every provider is supported merely because it has an API key.
+- Store each user's provider secret encrypted at rest using the existing envelope-encryption approach and per-user associated data. Never return the secret to the browser after save; show only configured status and safe metadata.
+- Provide owner-scoped settings APIs and a UI to add, update, test, and remove provider configuration. A test call must not expose the key in logs or response.
+- The helper must use only the signed-in user's saved provider configuration. No global KILOGATE fallback, and no requirement for a platform-wide AI provider key in Render.
+- Keep workspace context read-only and secret-free. Never send proxy tokens, service keys, passwords, session cookies, or other credentials to the model.
+- Validate provider URLs and block private/local network targets and unsafe redirects to prevent SSRF. Apply request size, timeout, rate limits and bounded response handling.
+- Add migration, unit/integration acceptance tests, UI tests, docs, and CI. Use synthetic credentials and mock provider endpoints for CI; never use a real user's key or production data.
+
+Done when:
+1. Two separate test users can save different providers and keys; each helper request uses only its own user's provider configuration.
+2. Keys are encrypted in the database, never returned after save, and absent from logs and model context.
+3. Provider-native request/response formats work for the supported provider adapters, and a custom OpenAI-compatible endpoint works against a mock server.
+4. Missing/invalid configuration and provider errors produce safe actionable messages.
+5. Existing helper read-only guarantees and all existing acceptance suites continue to pass.
+6. README, /how, and Render environment instructions no longer require a global KILOGATE key for helper use.
+
+PR #15 is a tracker-only final-verification PR and must not be treated as sign-off for the corrected AI-provider requirement. Keep it open until the owner decides how to handle it; Job I is a separate required correction.
