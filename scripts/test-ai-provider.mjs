@@ -13,7 +13,8 @@ const originalFetch=globalThis.fetch;
 const observed=[];
 globalThis.fetch=async (url,options)=>{
  observed.push({url:String(url),authorization:options.headers.authorization,body:JSON.parse(options.body)});
- return new Response(JSON.stringify({choices:[{message:{content:"PROVIDER_CONNECTION_OK"}}]}),{status:200,headers:{"content-type":"application/json"}});
+ const payload=String(url).includes("anthropic.com")?{content:[{type:"text",text:"PROVIDER_CONNECTION_OK"}]}:String(url).includes("generativelanguage.googleapis.com")?{candidates:[{content:{parts:[{text:"PROVIDER_CONNECTION_OK"}]}}]}:{choices:[{message:{content:"PROVIDER_CONNECTION_OK"}}]};
+ return new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json"}});
 };
 try {
  for(const provider of ["openai","openrouter","kilo","openai-compatible"]){
@@ -27,7 +28,6 @@ try {
  assert.equal(anthropic,"PROVIDER_CONNECTION_OK");
  assert.equal(observed.at(-1).authorization,undefined);
  assert.equal(observed.at(-1).url,"https://api.anthropic.com/v1/messages");
- globalThis.fetch=async(url,options)=>new Response(JSON.stringify({candidates:[{content:{parts:[{text:"PROVIDER_CONNECTION_OK"}]}}]}),{status:200,headers:{"content-type":"application/json"}});
  const gemini=await callProvider({provider:"gemini",model:"gemini-test",apiKey:"synthetic-gemini",messages:[{role:"user",content:"test"}]});
  assert.equal(gemini,"PROVIDER_CONNECTION_OK");
 } finally { globalThis.fetch=originalFetch; }
