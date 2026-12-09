@@ -4,8 +4,25 @@ import {writeFileSync} from "node:fs";
 import {sealToken} from "../lib/crypto.js";
 import {generateProxyKey,hashProxyKey} from "../lib/proxykey.js";
 
+// This script destroys and recreates the public schema. Refuse every target
+// except a clearly named local CI/test database.
+function assertSafeTestDatabase(connectionString) {
+  assert.equal(process.env.CI, "true", "Refusing destructive migration test unless CI=true");
+  assert.ok(connectionString, "TEST_DATABASE_URL is required");
+  let parsed;
+  try {
+    parsed = new URL(connectionString);
+  } catch {
+    assert.fail("TEST_DATABASE_URL must be a valid PostgreSQL URL");
+  }
+  assert.ok(["localhost", "127.0.0.1"].includes(parsed.hostname),
+    "Refusing destructive migration test: database host must be localhost or 127.0.0.1");
+  const databaseName = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
+  assert.match(databaseName, /(^|[-_])(test|testing|ci)([-_]|$)/i,
+    "Refusing destructive migration test: database name must clearly identify a test/CI database");
+}
 const db=process.env.TEST_DATABASE_URL;
-assert.ok(db,"TEST_DATABASE_URL is required");
+assertSafeTestDatabase(db);
 assert.ok(process.env.MASTER_KEY,"MASTER_KEY is required for the legacy route fixture");
 const psql=(args)=>execFileSync("psql",[db,"-X","-v","ON_ERROR_STOP=1",...args],{encoding:"utf8",stdio:["ignore","pipe","pipe"]});
 const run=(sql)=>psql(["-q","-c",sql]);
