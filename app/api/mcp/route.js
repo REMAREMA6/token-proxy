@@ -4,19 +4,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // A small MCP server (Streamable HTTP, stateless, JSON replies only).
-//
-// One tool, `proxy_request`, calls ANY proxy made on this site. The caller sends the
-// proxy id and proxy key (both are in the SKILL.md the user downloaded) with each call.
-// The MCP does not know GitHub, Inworld or any other service: it only calls our own
-// proxy at /p/<proxy_id>/..., and the proxy adds the real token and forwards the request.
-//
-// The proxy key is the only lock. The proxy still checks it, applies the on/off switch,
-// the rate limit and the request log. The MCP stores nothing.
-//
+// The caller authenticates as a service. The service route enforces its host allowlist
+// and adds the proxy's encrypted token. The MCP stores no credentials.
 // Optional env:
 //   MCP_PROXY_BASE   where to reach our own proxy (default: this container, 127.0.0.1:$PORT)
 
-const SERVER_INFO = { name: "token-proxy-mcp", version: "2.0.0" };
+const SERVER_INFO = { name: "token-proxy-mcp", version: "3.0.0" };
 const SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
 const BODY_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
@@ -37,16 +30,13 @@ function textResult(text, isError = false) {
 
 const TOOL = {
   name: "proxy_request",
-  description:
-    "Call an API through one of the user's token proxies. The real token is added on the " +
-    "server and is never visible. Give the proxy_id and proxy_key from the proxy's SKILL.md, " +
-    "then an HTTP method and a path that starts with '/', for example GET /user/repos. " +
-    "Never repeat the proxy_key in your replies to the user.",
+  description: "Call an API through a service. Supply its service_id, service_key, an exact allowed host, method and path. The real token is added server-side. Never repeat the service_key.",
   inputSchema: {
     type: "object",
     properties: {
-      proxy_id: { type: "string", description: "The proxy id (the part after /p/ in the proxy address)" },
-      proxy_key: { type: "string", description: "The proxy key, starts with px_live_" },
+      service_id: { type: "string", description: "The service UUID" },
+      service_key: { type: "string", description: "The service key" },
+      host: { type: "string", description: "An exact hostname from the service allowed-host list" },
       method: { type: "string", enum: METHODS, description: "HTTP method" },
       path: {
         type: "string",
@@ -57,7 +47,7 @@ const TOOL = {
         type: ["object", "array", "string", "number", "boolean", "null"],
       },
     },
-    required: ["proxy_id", "proxy_key", "method", "path"],
+    required: ["service_id", "service_key", "host", "method", "path"],
     additionalProperties: false,
   },
 };
@@ -75,8 +65,16 @@ function validPath(path) {
   return true;
 }
 
-function validProxyId(id) {
-  return typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id);
+function validServiceId(id) {
+  return typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+}
+
+function validServiceKey(key) {
+  return typeof key === "string" && /^px_live_[A-Za-z0-9_-]{16,200}$/.test(key);
+}
+
+function validHost(host) {
+  return typeof host === "string" && host.length <= 253 && host === host.toLowerCase() && !host.endsWith(".") && host.split(".").every(p => /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(p));
 }
 
 function validProxyKey(key) {
@@ -98,19 +96,20 @@ function isTextual(contentType) {
 }
 
 async function callProxy(args) {
-  const { proxy_id: proxyId, proxy_key: proxyKey, path } = args || {};
+  const { service_id: serviceId, service_key: serviceKey, host, path } = args || {};
   const method = String(args?.method || "").toUpperCase();
 
-  if (!validProxyId(proxyId)) return textResult("Bad proxy_id.", true);
-  if (!validProxyKey(proxyKey)) return textResult("Bad proxy_key. It should start with px_live_.", true);
+  if (!validServiceId(serviceId)) return textResult("Bad service_id.", true);
+  if (!validServiceKey(serviceKey)) return textResult("Bad service_key.", true);
+  if (!validHost(host)) return textResult("Bad host.", true);
   if (!METHODS.includes(method)) return textResult(`Unsupported method: ${method || "(none)"}`, true);
   if (!validPath(path)) {
     return textResult("Bad path. It must start with '/' and stay on the proxy's host.", true);
   }
 
-  const url = `${ownBase()}/p/${encodeURIComponent(proxyId)}${path}`;
+  const url = `${ownBase()}/s/${encodeURIComponent(serviceId)}/${encodeURIComponent(host)}${path}`;
   const headers = {
-    authorization: `Bearer ${proxyKey}`,
+    authorization: `Bearer ${serviceKey}`,
     accept: "application/json, text/plain;q=0.9, */*;q=0.5",
     "user-agent": "token-proxy-mcp",
   };
@@ -144,7 +143,7 @@ async function callProxy(args) {
     }
 
     let text = await res.text();
-    text = text.split(proxyKey).join("[REDACTED]"); // never hand the key back
+    text = text.split(serviceKey).join("[REDACTED]"); // never hand the key back
     let note = "";
     if (text.length > MAX_OUT) {
       text = text.slice(0, MAX_OUT);
