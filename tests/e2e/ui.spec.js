@@ -127,6 +127,11 @@ test("authenticated dashboard renders with isolated fixture data",async({page},t
  await expect(page.getByText("GitHub production")).toBeVisible();
  await expect(page.getByText("api.github.com",{exact:true})).toBeVisible();
  await expect(page.getByRole("switch",{name:"GitHub production access"})).toHaveAttribute("aria-checked","true");
+ await expect(page.getByRole("heading",{name:"Services",exact:true})).toBeVisible();
+ await expect(page.getByRole("link",{name:"All services"})).toHaveAttribute("href","/services");
+ await expect(page.getByText("No services yet")).toBeVisible();
+ await expect(page.getByRole("link",{name:"Create a service"})).toHaveAttribute("href","/services/new");
+ await expect(page.getByRole("button",{name:"Open AI helper"})).toBeVisible();
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
  expect(overflow).toBe(false);
  await captureAndValidate(page,"dashboard-"+testInfo.project.name);
@@ -167,6 +172,31 @@ test("AI helper API rejects unauthenticated access and reports missing server AI
  expect(signedIn.status()).toBe(503);
  expect((await signedIn.json()).error).toMatch(/KILOGATE/);
 });
+test("workspace navigation reaches services, activity and how it works",async({page},testInfo)=>{
+ await addFixtureSession(page);
+ await page.goto("/");
+ if(["chromium-compact","chromium-mobile","chromium-mobile-wide"].includes(testInfo.project.name)){
+  await page.getByRole("button",{name:"Menu"}).click();
+ }
+ const nav=page.getByRole("navigation",{name:"Main navigation"});
+ await expect(nav).toBeVisible();
+ await nav.getByRole("link",{name:"Services"}).click();
+ await expect(page).toHaveURL(/\/services$/);
+ if(["chromium-compact","chromium-mobile","chromium-mobile-wide"].includes(testInfo.project.name))await page.getByRole("button",{name:"Menu"}).click();
+ await expect(page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Services"})).toHaveAttribute("aria-current","page");
+ await page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Activity"}).click();
+ await expect(page).toHaveURL(/\/activity$/);
+ if(["chromium-compact","chromium-mobile","chromium-mobile-wide"].includes(testInfo.project.name))await page.getByRole("button",{name:"Menu"}).click();
+ await expect(page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Activity"})).toHaveAttribute("aria-current","page");
+ await page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"How it works"}).click();
+ await expect(page).toHaveURL(/\/how$/);
+ if(["chromium-compact","chromium-mobile","chromium-mobile-wide"].includes(testInfo.project.name))await page.getByRole("button",{name:"Menu"}).click();
+ await expect(page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"How it works"})).toHaveAttribute("aria-current","page");
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
+ expect(overflow).toBe(false);
+ await captureAndValidate(page,"navigation-"+testInfo.project.name);
+});
+
 test("proxy detail renders endpoint, key history and request activity",async({page},testInfo)=>{
  await addFixtureSession(page);
  await page.goto("/proxies/00000000-0000-4000-8000-000000000001");
