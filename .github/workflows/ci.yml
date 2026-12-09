@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, work/services-data-model]
+    branches: [main, work/services-data-model, work/service-request-route]
   pull_request:
     branches: [main]
 permissions:

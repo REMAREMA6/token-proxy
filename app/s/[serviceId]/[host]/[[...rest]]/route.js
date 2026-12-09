@@ -21,8 +21,8 @@ function validHost(host) {
 }
 async function log(proxyId, serviceId, method, path, status) {
   try {
-    await sql\`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
-      VALUES (\${proxyId}, \${serviceId}, \${method}, \${path}, \${status})\`;
+    await sql`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
+      VALUES (${proxyId}, ${serviceId}, ${method}, ${path}, ${status})`;
   } catch {}
 }
 async function run(req, ctx) {
@@ -33,22 +33,22 @@ async function run(req, ctx) {
   const key = auth.replace(/^Bearer\s+/i, "").trim();
   if (!key) return err(401, "Missing service key");
   const provided = hashProxyKey(key).toString("hex");
-  const keys = await sql\`SELECT encode(key_hash, 'hex') AS kh FROM service_keys
-    WHERE service_id = \${serviceId} AND revoked_at IS NULL\`;
+  const keys = await sql`SELECT encode(key_hash, 'hex') AS kh FROM service_keys
+    WHERE service_id = ${serviceId} AND revoked_at IS NULL`;
   let valid = false;
   for (const row of keys) if (safeEqualHex(provided, row.kh)) { valid = true; break; }
   if (!valid) return err(401, "Invalid or revoked service key");
 
-  const [service] = await sql\`SELECT s.id AS service_id, s.proxy_id, p.is_active
-    FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = \${serviceId}\`;
+  const [service] = await sql`SELECT s.id AS service_id, s.proxy_id, p.is_active
+    FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = ${serviceId}`;
   if (!service) return err(404, "Service not found");
-  const [allowed] = await sql\`SELECT host FROM service_hosts
-    WHERE service_id = \${serviceId} AND lower(host) = \${host}\`;
+  const [allowed] = await sql`SELECT host FROM service_hosts
+    WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
   if (!allowed) return err(403, "Host is not allowed for this service");
   if (!service.is_active) return err(403, "This proxy is switched off by its owner.");
 
-  const [{ count }] = await sql\`SELECT count(*)::int AS count FROM request_logs
-    WHERE proxy_id = \${service.proxy_id} AND created_at > now() - interval '1 minute'\`;
+  const [{ count }] = await sql`SELECT count(*)::int AS count FROM request_logs
+    WHERE proxy_id = ${service.proxy_id} AND created_at > now() - interval '1 minute'`;
   if (count >= RATE_LIMIT) return err(429, "Rate limit exceeded", { "retry-after": "60" });
 
   const parts = Array.isArray(rest) ? rest : [];
@@ -67,10 +67,10 @@ async function run(req, ctx) {
     if (body.length > MAX_BODY) return err(413, "Request too large");
   }
 
-  const [secret] = await sql\`SELECT encode(ciphertext, 'hex') AS ciphertext,
+  const [secret] = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
     encode(nonce, 'hex') AS nonce, encode(auth_tag, 'hex') AS auth_tag,
     encode(encrypted_dek, 'hex') AS encrypted_dek, key_version
-    FROM secrets WHERE proxy_id = \${service.proxy_id}\`;
+    FROM secrets WHERE proxy_id = ${service.proxy_id}`;
   if (!secret) return err(500, "Token not configured");
   let token;
   try {
@@ -115,8 +115,8 @@ async function run(req, ctx) {
     ? Buffer.from(bytes).toString("utf8").split(token).join("[REDACTED]") : bytes;
   await log(service.proxy_id, serviceId, method, path, upstream.status);
   try {
-    await sql\`UPDATE service_keys SET last_used_at = now()
-      WHERE service_id = \${serviceId} AND revoked_at IS NULL\`;
+    await sql`UPDATE service_keys SET last_used_at = now()
+      WHERE service_id = ${serviceId} AND revoked_at IS NULL`;
   } catch {}
   return new Response(method === "HEAD" ? null : output, {
     status: upstream.status, headers: { "content-type": contentType },

@@ -77,10 +77,6 @@ function validHost(host) {
   return typeof host === "string" && host.length <= 253 && host === host.toLowerCase() && !host.endsWith(".") && host.split(".").every(p => /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(p));
 }
 
-function validProxyKey(key) {
-  return typeof key === "string" && /^px_live_[A-Za-z0-9_-]{16,200}$/.test(key);
-}
-
 // Always call our own proxy inside this container. We never build the target from request
 // headers, so a caller cannot point this server at another address.
 function ownBase() {
