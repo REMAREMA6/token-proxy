@@ -1,6 +1,6 @@
 # Services plan: tokens, proxies, and user-made services
 
-Status: PLAN (rewritten 2026-12-09, second time, after more corrections from the owner). Nothing in this file is built yet.
+Status: IMPLEMENTATION IN PROGRESS. Job A is merged; Job B is now in progress.
 Written from conversations with the owner (Victor). Read `AGENTS.md` first. Its rules (never delete real user data, never log secrets) apply to everything below.
 
 ## 1. The model in plain words
@@ -108,7 +108,7 @@ None blocking. The exact address shape for services with more than one allowed h
 
 ## 7. Tracker (the AI doing the work updates this as it works)
 
-Branch: `docs/three-services-plan` (work branches come off this; never push to `main` without the owner saying so, because `main` redeploys the live app)
+Active implementation branch: `work/token-flow` (branched from merged Job A commit `3becc996ad55679c397c4489ba65137735a70969`).
 Last updated: 2026-12-09
 
 ### How to keep this tracker
@@ -121,9 +121,9 @@ Last updated: 2026-12-09
 
 | ID | Job | Status | Evidence / notes |
 |---|---|---|---|
-| TS-01 | Owner approves this plan | Not started | Waiting on the owner |
-| TS-02 | A: Data model (services, allowed hosts, service keys) and safe migration | Done | Actions run #127 passed on disposable PostgreSQL 16. Commands: `node scripts/test-services-migration.mjs`; `node scripts/test-legacy-proxy-route.mjs`. Before → after: users 2→2, proxies 3→3, secrets 3→3, proxy_keys 5→5, request_logs 3→3. New tables after migration: services=3, service_hosts=3, service_keys=0, schema_migrations=1. Full legacy-column snapshot unchanged; second run full snapshot identical; rename/delete rerun did not recreate services; hostless proxy insert passed. Legacy `/p/` request passed (upstream fixture 401, token redacted, request logged). See `tests/evidence/job-a.md`. |
-| TS-03 | B: Add token with name and value only | Not started | |
+| TS-01 | Owner approves this plan | Done | Owner approved implementation in the conversation. |
+| TS-02 | A: Data model (services, allowed hosts, service keys) and safe migration | Done | Merged in PR #8 as `3becc996`. Latest CI run #136 passed both migration/legacy-route verification and lint/build/browser verification on `44ce7cfa`. Disposable PostgreSQL 16 evidence and preservation checks: `tests/evidence/job-a.md`. |
+| TS-03 | B: Add token with name and value only | Done | PR #9 branch `work/token-flow`; CI run #144 passed on `d547a0c`. `/new` submits only name/value; API creates hostless proxies, rejects other fields, encrypts the token, and returns no key or SKILL.md. Browser acceptance test creates five tokens through the UI and confirms all five appear with active on/off switches. |
 | TS-04 | C: Service request route, host lock, service keys, MCP updated | Not started | |
 | TS-05 | D: Direct service create, edit, generate (new key, old revoked), delete | Not started | |
 | TS-06 | E: Automation service and built-in GitHub automation | Not started | |
@@ -132,6 +132,8 @@ Last updated: 2026-12-09
 | TS-09 | Final check: each job meets its "Done when" line | Not started | Coordinator signs off |
 
 ### Running log
+- 2026-12-09: Job A merged to `main` through PR #8 (`3becc996`). Started Job B on `work/token-flow`, branched from the merged Job A commit. No Job C work has started.
+- 2026-12-09: Job B implementation completed on `work/token-flow`; CI run #144 passed lint, production build, migration/legacy-route verification, and browser acceptance coverage for five name/value-only token creations. No service route or Job C work was included.
 - 2026-12-09: Owner approved implementation. Started job A on `work/services-data-model`; added `services`, `service_hosts`, `service_keys`, nullable `proxies.host`, and nullable `request_logs.service_id` to the fresh schema, plus an additive legacy-host backfill migration. Runtime/database verification is still pending.
 - 2026-12-09: Actions run #125 passed the isolated migration, second-run snapshot, rename/delete rerun, hostless proxy insertion, and legacy `/p/` request. The strengthened legacy-row comparison initially included the newly-added `request_logs.service_id` column and failed for that expected schema difference; adjusted it to compare every original column only. Rerun pending.
 - 2026-12-09: Rewritten: tokens need only name and value; services are user-made and separate from proxies; host locked to the service.

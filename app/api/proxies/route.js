@@ -1,9 +1,6 @@
 import { sql } from "@/lib/db";
 import { currentUser, clearSessionCookie } from "@/lib/auth";
 import { sealToken, hex } from "@/lib/crypto";
-import { generateProxyKey, hashProxyKey, keyPrefix } from "@/lib/proxykey";
-import { buildSkill } from "@/lib/skill";
-import { publicOrigin } from "@/lib/origin";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -36,25 +33,29 @@ export async function POST(req) {
     return Response.json({ error: "Bad JSON" }, { status: 400 });
   }
 
-  const name = String(body.name || "").trim().slice(0, 100);
-  const value = String(body.value || "");
-  let host = String(body.host || "").trim().toLowerCase();
-  host = host.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return Response.json({ error: "Request body must be an object" }, { status: 400 });
+  }
 
-  if (!name) return Response.json({ error: "Name is required" }, { status: 400 });
-  if (!value) return Response.json({ error: "Token value is required" }, { status: 400 });
-  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host)) {
+  const unexpectedFields = Object.keys(body).filter((field) => !["name", "value"].includes(field));
+  if (unexpectedFields.length) {
     return Response.json(
-      { error: "Host must look like api.github.com (no protocol, no path)" },
+      { error: "Only name and value are accepted. Hosts are configured on a service." },
       { status: 400 }
     );
   }
 
+  const name = String(body.name || "").trim().slice(0, 100);
+  const value = String(body.value || "");
+
+  if (!name) return Response.json({ error: "Name is required" }, { status: 400 });
+  if (!value) return Response.json({ error: "Token value is required" }, { status: 400 });
+
   let proxy;
   try {
     [proxy] = await sql`
-      INSERT INTO proxies (user_id, name, host)
-      VALUES (${uid}, ${name}, ${host})
+      INSERT INTO proxies (user_id, name)
+      VALUES (${uid}, ${name})
       RETURNING id
     `;
   } catch (e) {
@@ -82,14 +83,7 @@ export async function POST(req) {
     )
   `;
 
-  const key = generateProxyKey();
-  await sql`
-    INSERT INTO proxy_keys (proxy_id, key_hash, key_prefix)
-    VALUES (${proxy.id}, ${hex(hashProxyKey(key))}::bytea, ${keyPrefix(key)})
-  `;
-
-  const origin = publicOrigin(req);
-  const skill = buildSkill({ name, host, baseUrl: `${origin}/p/${proxy.id}`, key });
-
-  return Response.json({ id: proxy.id, key, skill });
+  // Proxy credentials and agent instructions are now created per service.
+  // Existing proxy keys remain valid for legacy /p routes.
+  return Response.json({ id: proxy.id, name });
 }

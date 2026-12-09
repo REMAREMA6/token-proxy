@@ -17,10 +17,10 @@ export default async function ProxyDetail({params}){
  const endpoint=`/p/${proxy.id}`;
  return <AppShell><div className="page">
   <Link className="back" href="/">← All proxies</Link>
-  <div className="hero"><h1>{proxy.name}</h1><p>Locked to <code>{proxy.host}</code> · created {when(proxy.created_at)}</p></div>
-  <section className="card"><div className="card-head"><h2>Proxy endpoint</h2></div><div className="card-body"><div className="copyline"><code>{endpoint}</code><CopyButton value={endpoint} label="Copy path"/></div></div></section>
+  <div className="hero"><h1>{proxy.name}</h1><p>{proxy.host?<>Legacy proxy route locked to <code>{proxy.host}</code></>:<>Token saved. Connect it to a service to configure allowed hosts and agent access.</>} · created {when(proxy.created_at)}</p></div>
+  {proxy.host?<section className="card"><div className="card-head"><h2>Proxy endpoint</h2></div><div className="card-body"><div className="copyline"><code>{endpoint}</code><CopyButton value={endpoint} label="Copy path"/></div></div></section>:null}
   <section className="card"><div className="card-head"><h2>Access</h2></div><div className="card-body"><ProxyControls id={proxy.id} name={proxy.name} active={proxy.is_active}/></div></section>
   <section className="card"><div className="card-head"><h2>Request activity</h2><span className="muted">{logs.length} shown</span></div><div className="card-body">{logs.length?<LogTable logs={logs}/>:<p className="muted">No requests recorded yet.</p>}</div></section>
-  <section className="card"><div className="card-head"><h2>Key history</h2></div><div className="card-body">{keys.length?<div className="table-wrap"><table><thead><tr><th>Key starts with</th><th>Created</th><th>Last used</th><th>State</th></tr></thead><tbody>{keys.map((k,i)=><tr key={i}><td><code>{k.key_prefix}…</code></td><td>{when(k.created_at)}</td><td>{ago(k.last_used_at)}</td><td><span className={"pill"+(k.revoked_at?" off":"")}>{k.revoked_at?"Revoked":"Active"}</span></td></tr>)}</tbody></table></div>:<p className="muted">No key history.</p>}</div></section>
+  <section className="card"><div className="card-head"><h2>Key history</h2></div><div className="card-body">{keys.length?<div className="table-wrap"><table><thead><tr><th>Key starts with</th><th>Created</th><th>Last used</th><th>State</th></tr></thead><tbody>{keys.map((k,i)=><tr key={i}><td><code>{k.key_prefix}…</code></td><td>{when(k.created_at)}</td><td>{ago(k.last_used_at)}</td><td><span className={"pill"+(k.revoked_at?" off":"")}>{k.revoked_at?"Revoked":"Active"}</span></td></tr>)}</tbody></table></div>:<p className="muted">No proxy keys. Agent access is configured through a service.</p>}</div></section>
  </div></AppShell>;
 }
