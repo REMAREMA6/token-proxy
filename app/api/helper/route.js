@@ -114,7 +114,7 @@ export async function POST(req) {
         reasoning: { effort: "minimal" },
         stream: false,
       }),
-      signal: AbortSignal.timeout(90_000),
+      signal: AbortSignal.timeout(300_000),
       cache: "no-store",
     });
   } catch {
