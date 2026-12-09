@@ -10,12 +10,12 @@ export default async function GitHubAutomationPage() {
   const uid = await currentUser();
   if (!uid) redirect("/api/logout?next=/login");
 
-  const proxies = await sql\`
+  const proxies = await sql`
     SELECT id, name, host, is_active
     FROM proxies
-    WHERE user_id = \${uid} AND host = 'api.github.com'
+    WHERE user_id = ${uid} AND host = 'api.github.com'
     ORDER BY created_at DESC
-  \`;
+  `;
 
   return (
     <AppShell>
