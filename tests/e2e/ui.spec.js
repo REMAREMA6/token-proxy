@@ -131,6 +131,42 @@ test("authenticated dashboard renders with isolated fixture data",async({page},t
  expect(overflow).toBe(false);
  await captureAndValidate(page,"dashboard-"+testInfo.project.name);
 });
+test("read-only AI helper opens, suggests, and sends chat without workspace data from browser",async({page},testInfo)=>{
+ await addFixtureSession(page);
+ await page.route("**/api/helper",async route=>{
+  const request=route.request();
+  expect(request.method()).toBe("POST");
+  const body=request.postDataJSON();
+  expect(Object.keys(body)).toEqual(["messages"]);
+  await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({reply:"Next, open Services and choose Create direct service."})});
+ });
+ await page.goto("/");
+ const launcher=page.getByRole("button",{name:"Open AI helper"});
+ await expect(launcher).toBeVisible();
+ await launcher.click();
+ await expect(page.getByRole("region",{name:"AI helper chat"})).toBeVisible();
+ await expect(page.getByText(/I can look at your proxy and service names/i)).toBeVisible();
+ await page.getByRole("button",{name:"What should I do next?"}).click();
+ await expect(page.getByText("Next, open Services and choose Create direct service.")).toBeVisible();
+ await expect(page.getByText(/Suggestions only · read-only/i)).toBeVisible();
+ await page.getByRole("button",{name:"Close helper"}).click();
+ await expect(page.getByRole("region",{name:"AI helper chat"})).toHaveCount(0);
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
+ expect(overflow).toBe(false);
+ await captureAndValidate(page,"ai-helper-"+testInfo.project.name);
+});
+test("AI helper API rejects unauthenticated access and reports missing server AI configuration",async({page,request})=>{
+ const unauth=await request.post("/api/helper",{data:{messages:[{role:"user",content:"What next?"}]}});
+ expect(unauth.status()).toBe(401);
+ await addFixtureSession(page);
+ const extraContext=await page.request.post("/api/helper",{data:{messages:[{role:"user",content:"What next?"}],context:{token:"synthetic-secret"}}});
+ expect(extraContext.status()).toBe(400);
+ const oversized=await page.request.post("/api/helper",{data:{messages:[{role:"user",content:"x".repeat(16001)}]}});
+ expect(oversized.status()).toBe(413);
+ const signedIn=await page.request.post("/api/helper",{data:{messages:[{role:"user",content:"What next?"}]}});
+ expect(signedIn.status()).toBe(503);
+ expect((await signedIn.json()).error).toMatch(/KILOGATE/);
+});
 test("proxy detail renders endpoint, key history and request activity",async({page},testInfo)=>{
  await addFixtureSession(page);
  await page.goto("/proxies/00000000-0000-4000-8000-000000000001");

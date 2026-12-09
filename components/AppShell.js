@@ -3,6 +3,7 @@ import {useState} from "react";
 import Link from "next/link";
 import {usePathname} from "next/navigation";
 import LogoutButton from "@/components/LogoutButton";
+import HelperPanel from "@/components/HelperPanel";
 
 const links=[{href:"/",label:"Proxies"},{href:"/services",label:"Services"},{href:"/activity",label:"Activity"},{href:"/how",label:"How it works"}];
 
@@ -23,5 +24,6 @@ export default function AppShell({children}) {
    </div>
   </header>
   <main>{children}</main>
+  <HelperPanel/>
  </>;
 }
