@@ -69,3 +69,30 @@ The coordinator checks each handoff against the "Done when" line before the next
 2. Should the GitHub automation `SKILL.md` list everything the GitHub token can do, or the most useful groups first (repos, pull requests, Actions, Codespaces) and the rest later?
 3. Should the AI helper be a panel on every page, or its own page?
 4. Does the existing Codespaces relay plan (`docker-relay-migration.md`) become another automation under the Automation service, after GitHub?
+
+## 7. Tracker (the AI doing the work updates this as it works)
+
+Branch: `docs/three-services-plan` (work branches come off this; never push to `main` without the owner saying so, because `main` redeploys the live app)
+Last updated: 2026-12-09
+
+### How to keep this tracker
+- Update this section **in the same commit** as the work it describes. Do not batch updates for the end.
+- Before starting a job: set its status to `In progress` and add a line to the running log.
+- When finished: set `Done`, and write evidence in the notes (file paths, commit, what you tested). If you could not test something, say so plainly.
+- If blocked or you changed the plan: set `Blocked` or `Changed`, and say why. Do not quietly drop or reshape a job.
+- Statuses: `Not started`, `In progress`, `Blocked`, `Changed`, `Done`.
+- Never write real tokens, proxy keys, or secrets here (see `AGENTS.md`).
+
+| ID | Job | Status | Evidence / notes |
+|---|---|---|---|
+| TS-01 | Owner answers the four open questions (section 6) | Not started | Waiting on the owner |
+| TS-02 | A: Home screen and navigation for the three services | Not started | |
+| TS-03 | B: Direct service page (reuse `lib/skill.js`) | Not started | |
+| TS-04 | C: Automation service structure (list of automations, GitHub first) | Not started | |
+| TS-05 | D: GitHub automation `SKILL.md` (test-first, scope-aware) | Not started | |
+| TS-06 | E: AI helper (suggestions only, no write access) | Not started | |
+| TS-07 | F: Tests, `README.md` and `/how` page updated | Not started | |
+| TS-08 | Final check: each job meets its "Done when" line | Not started | Coordinator signs off |
+
+### Running log
+- 2026-12-09: Plan written. Repo checked: only the proxy exists, plus the generic access `SKILL.md` (`lib/skill.js`) that becomes the Direct service. No Automation service, no AI helper, no service menu.
