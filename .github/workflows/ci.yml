@@ -111,3 +111,8 @@ jobs:
             cat /tmp/token-proxy-next.log
             exit 1
           fi
+          if ! node scripts/test-direct-services.mjs; then
+            echo "Direct service acceptance test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            exit 1
+          fi
