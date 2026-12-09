@@ -7,6 +7,8 @@ export const dynamic = "force-dynamic";
 const recentRequests = new Map();
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 20;
+const KILO_URL = "https://api.kilo.ai/api/gateway/chat/completions";
+const KILO_MODEL = "meta/muse-ember-1.1:free";
 
 function cleanMessages(value) {
   if (!Array.isArray(value) || value.length < 1 || value.length > 8) return null;
@@ -22,13 +24,13 @@ function cleanMessages(value) {
 }
 
 function outputText(response) {
-  if (typeof response.output_text === "string") return response.output_text.trim();
-  return (response.output || [])
-    .filter((item) => item.type === "message")
-    .flatMap((item) => item.content || [])
-    .filter((item) => item.type === "output_text")
-    .map((item) => item.text || "")
+  const content = response?.choices?.[0]?.message?.content;
+  if (typeof content === "string") return content.trim();
+  if (Array.isArray(content)) return content
+    .filter((item) => item?.type === "text" && typeof item.text === "string")
+    .map((item) => item.text)
     .join("\n").trim();
+  return "";
 }
 
 export async function POST(req) {
@@ -60,8 +62,8 @@ export async function POST(req) {
   recent.push(now);
   recentRequests.set(userId, recent);
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return Response.json({ error: "The helper is not connected yet. Add OPENAI_API_KEY to the app's server environment to enable it." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  const apiKey = process.env.KILOGATE;
+  if (!apiKey) return Response.json({ error: "The helper is not connected yet. Add KILOGATE to the app's server environment to enable it." }, { status: 503, headers: { "Cache-Control": "no-store" } });
 
   // Deliberately select only non-secret workspace metadata. Never query secrets,
   // token ciphertext, proxy/service keys, authorization headers or request bodies.
@@ -102,15 +104,14 @@ export async function POST(req) {
 
   let upstream;
   try {
-    upstream = await fetch("https://api.openai.com/v1/responses", {
+    upstream = await fetch(KILO_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: process.env.AI_HELPER_MODEL || "gpt-6.2-astra",
-        instructions,
-        input: messages,
-        store: false,
-        max_output_tokens: 350,
+        model: KILO_MODEL,
+        messages: [{ role: "system", content: instructions }, ...messages],
+        max_tokens: 350,
+        stream: false,
       }),
       signal: AbortSignal.timeout(20_000),
       cache: "no-store",
