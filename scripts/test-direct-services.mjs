@@ -91,6 +91,12 @@ assert.equal(psql(`SELECT count(*) FROM services WHERE id='${serviceId}'`), "0")
 assert.equal(psql(`SELECT count(*) FROM proxies WHERE id='${fixture.proxyId}'`), "1");
 assert.equal(psql(`SELECT count(*) FROM secrets WHERE proxy_id='${fixture.proxyId}'`), "1");
 assert.equal(psql(`SELECT count(*) FROM service_keys WHERE service_id='${serviceId}'`), "0");
+assert.equal(psql(`SELECT count(*) FROM service_hosts WHERE service_id='${serviceId}'`), "0");
 assert.equal(psql("SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND column_name ILIKE '%skill%'"), "0");
-console.log("PASS: deleting the service removed its credentials/hosts but preserved its proxy and encrypted token.");
+const proxyStillWorks = await request(`/p/${fixture.proxyId}/user`, {
+  headers: { authorization: `Bearer ${fixture.proxyKey}` },
+});
+assert.equal(proxyStillWorks.status, 401); // Legacy route authenticates; GitHub rejects only the synthetic upstream token.
+assert.doesNotMatch(await proxyStillWorks.text(), /Invalid proxy key/i);
+console.log("PASS: deleting the service removed its credentials/hosts but preserved a working proxy and encrypted token.");
 console.log("PASS: generated SKILL.md content is not stored in a database column.");
