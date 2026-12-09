@@ -1,100 +1,122 @@
-# token proxy
+# Token Proxy
 
-A web app where a user uploads an API token and gets back:
+Token Proxy keeps service credentials on the server and gives an AI agent a controlled way to use them. The first service implemented is **GitHub automation**.
 
-1. a **proxy** — a URL that behaves like the real API, and
-2. a **`SKILL.md`** file the user hands to any AI agent.
-
-The proxy swaps in the real token on the server and forwards the request. **The agent
-never sees the real token.** The user can switch a proxy off/on and regenerate its key at
-any time; the real token is never touched.
-
-Live: https://token-proxy-wb30.onrender.com
+Live application: https://token-proxy-wb30.onrender.com
 
 ## How it works
 
-- The user signs up, adds a token, and names its host (e.g. `api.github.com`).
-- The token is encrypted with AES-256-GCM envelope encryption and stored in Neon Postgres.
-- A proxy key (`px_live_…`) is generated and shown once. Only its SHA-256 hash is stored.
-- The agent calls `https://token-proxy-wb30.onrender.com/p/<proxy_id>/<path>` with
-  `Authorization: Bearer <proxy key>`. The proxy forwards to `https://<host>/<path>` with
-  the real token attached, and returns the response.
-- The proxy is **locked to one host**. Nothing the agent sends can change the target host.
+1. Sign in and create a proxy for GitHub using the upstream host `api.github.com`.
+2. Enter your GitHub token in the proxy setup page. The application encrypts and stores it server-side.
+3. Open **GitHub automation**, select the GitHub proxy, and generate its `SKILL.md`.
+4. Give the downloaded skill file to the AI agent and connect the agent to `/api/mcp`.
+5. The agent calls the single MCP tool, `proxy_request`. It sends the proxy id, the proxy key from the skill, and a JSON array of GitHub CLI arguments.
+6. The server validates the proxy key and on/off switch, decrypts the stored token, and runs GitHub CLI (`gh`) inside the application container with the token supplied as `GH_TOKEN`.
 
-## Storage
+The agent does not receive the real GitHub token and is not given terminal access. GitHub enforces the permissions granted to the token. The proxy's on/off switch and request logging continue to apply.
 
-| Secret | Stored as |
+## GitHub automation service
+
+The **GitHub automation** page (`/github`) lists only GitHub proxies owned by the signed-in user.
+
+When a proxy is selected, the service issues a separate proxy key for the generated skill. The new key is stored as a hash; the plaintext key is included in the downloaded `SKILL.md` and is not retrievable later. Generating a service skill does not revoke the proxy's existing keys.
+
+Keep the downloaded skill file private: it contains the proxy id and its dedicated proxy key. If the file is lost or exposed, revoke that key from the proxy's key-management page and generate a replacement skill.
+
+The skill documents these operation groups:
+
+- Repositories: list and inspect repositories, branches, files, and code search.
+- Pull requests: list, inspect, diff, create, and check pull requests.
+- GitHub Actions: list workflows and runs, inspect run details and logs, and perform authorized workflow actions.
+- Codespaces: list, inspect, create, stop, and delete Codespaces.
+
+The skill instructs agents to ask before consequential, destructive, externally visible, or potentially costly actions. The token's actual GitHub permissions remain the final authority.
+
+## MCP interface
+
+Configure the AI client with this endpoint:
+
+```
+https://token-proxy-wb30.onrender.com/api/mcp
+```
+
+There is one MCP tool: `proxy_request`.
+
+Its arguments are:
+
+| Argument | Meaning |
 |---|---|
-| Real token | AES-256-GCM ciphertext, per-token data key wrapped by `MASTER_KEY` (env), proxy id as AAD |
-| Proxy key | SHA-256 hash only; prefix shown for display |
-| User password | bcrypt (cost 12) |
+| `proxy_id` | The selected GitHub proxy id |
+| `proxy_key` | The dedicated key embedded in the generated skill |
+| `body` | An array of literal `gh` command arguments |
 
-## Environment
+Example argument object:
 
-| Var | What |
+```json
+{
+  "proxy_id": "YOUR_PROXY_ID",
+  "proxy_key": "YOUR_PROXY_KEY",
+  "body": ["repo", "list", "--limit", "5"]
+}
+```
+
+Each item in `body` is one argument. Do not send a shell command string or shell syntax. The server executes `gh` without a shell and returns an exit code, stdout, and stderr. A non-zero exit code indicates failure.
+
+The proxy endpoint accepts command requests at `/p/<proxy_id>`; it does not provide the previous generic HTTP-forwarding interface. The first command runner is deliberately restricted to GitHub.com proxies.
+
+## Credential storage
+
+| Value | Storage / handling |
 |---|---|
-| `DATABASE_URL` | Neon pooled Postgres connection string |
-| `MASTER_KEY` | 32 random bytes, base64 (wraps the per-token data keys) |
-| `SESSION_SECRET` | random string, signs the httpOnly session cookie |
+| Real GitHub token | Encrypted server-side using AES-256-GCM envelope encryption |
+| Proxy key | SHA-256 hash stored in the database; plaintext shown only when issued |
+| Session | Signed, HTTP-only session cookie |
 
-`.env*` is gitignored. Never commit these.
+The GitHub token is passed to the `gh` child process through `GH_TOKEN`. The process runs with a restricted environment, a temporary configuration directory, no shell, a time limit, and output limits. Token text is redacted from captured command output.
 
-## Safety rules implemented
+## Runtime verification
 
-- Separate, revocable proxy key per proxy; regenerating revokes the old key instantly.
-- Host is fixed at creation; path is appended to `https://<host>`, so host-override
-  attempts cannot reach another host.
-- No redirects followed (`redirect: "manual"`); redirects are returned as-is.
-- The real token is scrubbed from any response body or `Location` header that echoes it.
-- Request bodies capped at 10 MB; upstream timeout 30 s; rate limit 120 req/min per proxy.
-- Request logs store method, path (no query), and status only — never headers or bodies.
-- Cross-user access returns 404; management routes require a valid session.
-- Database cold-start failures return `503` with `Retry-After` instead of hanging.
+Automated unit, lint, production-build, and Playwright checks run in GitHub Actions using isolated fixture data. They do not authenticate to a real GitHub account or prove that a real user's token has the required permissions.
 
-## Develop
+The separate browser-based runtime verification procedure is documented in:
+
+`developer-workspace/plans/github-runtime-verification.md`
+
+That procedure is intended to be run against the deployed application with the owner's own signed-in account and a GitHub token entered through the application UI. Never paste a real token or proxy key into chat, source code, test fixtures, or CI logs.
+
+## Development
+
+Requirements: Node.js 22 and npm.
 
 ```bash
-npm install
-cp .env.example .env.local   # fill in the three vars
+npm ci
+cp .env.example .env.local
+# Set DATABASE_URL, MASTER_KEY, and SESSION_SECRET in .env.local.
 npm run dev
 ```
 
-Schema lives in `scripts/schema.sql`.
-
-## Deploy
-
-Hosted on Render as a Docker web service (free plan, Ohio). Push to `main`; the Dockerfile
-builds the Next standalone image and Render redeploys automatically.
+Useful scripts:
 
 ```bash
-git push origin main
+npm test
+npm run lint
+npm run build
 ```
 
-Set the three env vars on the Render service (`DATABASE_URL`, `MASTER_KEY`,
-`SESSION_SECRET`). Point your own domain at the service if you want a shorter URL.
+The database schema is in `scripts/schema.sql`.
 
-## MCP endpoint
+## Deployment
 
-`/api/mcp` lets an AI client that cannot reach this site directly (for example Claude in its
-sandbox) use any of your proxies. Add `https://<your-site>/api/mcp` as a custom connector.
+The application is deployed as a Docker web service on Render. The Docker runtime includes the GitHub CLI executable. Configure these environment variables in the Render service:
 
-```
-AI  ->  /api/mcp  ->  your proxy (/p/<proxy_id>/...)  ->  GitHub / Inworld / any service
-```
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Neon Postgres connection string |
+| `MASTER_KEY` | Base64-encoded 32-byte key used to wrap encrypted token data keys |
+| `SESSION_SECRET` | Secret used to sign session cookies |
 
-- One tool: `proxy_request` with `proxy_id`, `proxy_key`, `method`, `path` and an optional
-  `body`. The id and key come from the proxy's `SKILL.md`.
-- The MCP only calls this site's own proxy. It knows nothing about the services behind it.
-  The real token is still added by the proxy, and the proxy's key check, on/off switch,
-  rate limit and request log all still apply.
-- The proxy key is the only lock. There is no separate MCP password and no env vars to set.
-- It always calls its own container (`127.0.0.1:$PORT`), never an address taken from request
-  headers. `MCP_PROXY_BASE` can override that for testing.
-- Replies are text only. Binary responses (audio, images) are not returned, and text over
-  60,000 characters is cut.
-- The generated `SKILL.md` explains this route to the AI.
+Pushes to `main` trigger the deployment workflow configured for the Render service.
 
 ## Legacy
 
-`legacy/` holds the earlier single-token vault (plain HTML + one serverless function). The
-new app supersedes it.
+`legacy/` contains the earlier single-token vault implementation. It is not the current application path.
