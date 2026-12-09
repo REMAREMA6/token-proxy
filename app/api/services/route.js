@@ -27,13 +27,14 @@ export async function POST(req) {
   if (Object.keys(body).some((key) => !allowedFields.includes(key))) return Response.json({ error: "Unexpected field." }, { status: 400 });
   if (typeof body.proxy_id !== "string" || (body.user_instructions != null && typeof body.user_instructions !== "string") || (body.extra_info != null && typeof body.extra_info !== "string")) return Response.json({ error: "Invalid field type." }, { status: 400 });
   const template = body.template === "github" ? "github" : "custom";
+  if (template === "github" && Object.keys(body).some((key) => !["proxy_id", "type", "template"].includes(key))) return Response.json({ error: "The built-in GitHub automation is fixed; only choose its proxy." }, { status: 400 });
   const type = template === "github" || body.type === "automation" ? "automation" : "direct";
   if (body.type != null && !["direct","automation"].includes(body.type)) return Response.json({ error: "Invalid service type." }, { status: 400 });
   if (template === "github" && body.type != null && body.type !== "automation") return Response.json({ error: "GitHub automation must be an automation service." }, { status: 400 });
   const name = template === "github" ? "GitHub automation" : String(body.name || "").trim().slice(0,100);
   const hosts = template === "github" ? ["api.github.com"] : cleanHosts(body.hosts);
-  const instructions = String(body.user_instructions || "").slice(0,12000);
-  const extra = String(body.extra_info || "").slice(0,12000);
+  const instructions = template === "github" ? "" : String(body.user_instructions || "").slice(0,12000);
+  const extra = template === "github" ? "" : String(body.extra_info || "").slice(0,12000);
   if (!name || /[\r\n]/.test(name)) return Response.json({ error: "Enter a single-line service name." }, { status: 400 });
   if (!hosts) return Response.json({ error: "Add between 1 and 20 valid hostnames." }, { status: 400 });
   const [created] = await sql`INSERT INTO services(user_id,name,type,automation_template,proxy_id,user_instructions,extra_info)
