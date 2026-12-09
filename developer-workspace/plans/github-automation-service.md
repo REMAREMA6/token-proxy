@@ -60,7 +60,7 @@ Progress is recorded here. Update the checkboxes and notes as work is completed.
 - [x] Review the current MCP route and understand the existing `proxy_request` request/response contract.
 - [x] Review proxy lookup, token decryption and enabled/disabled behavior as currently implemented.
 - [x] Review the Dockerfile and confirm the current container setup and GitHub CLI availability.
-- [x] Identify the smallest integration point for command execution without changing the MCP tool surface.
+- [x] Identify the existing integration boundary for the planned command execution.
 - [x] Record findings and any owner decisions needed before implementation.
 
 **Acceptance:** Complete. The implementation map below is based on the current code. No application behavior was changed during this review.
@@ -72,7 +72,7 @@ Progress is recorded here. Update the checkboxes and notes as work is completed.
    - Its current required inputs are `proxy_id`, `proxy_key`, `method` and `path`; `body` is optional.
    - The MCP handler validates the inputs, then makes an internal HTTP request to `/p/<proxy_id><path>` on this same application.
    - It returns a text content item containing the upstream HTTP status and response body. Non-text responses are summarized; output is capped at 60,000 characters.
-   - The current tool schema is strict (`additionalProperties: false`), so command-mode fields cannot be added without deliberately updating that schema and its dispatch logic.
+   - The current tool schema is strict (`additionalProperties: false`) and currently supports HTTP proxy requests.
 
 2. **Proxy authentication, token and switch — `app/p/[id]/[[...rest]]/route.js`.**
    - The route looks up the proxy by id, validates the supplied proxy key against active hashed keys, then checks `is_active`.
@@ -86,20 +86,20 @@ Progress is recorded here. Update the checkboxes and notes as work is completed.
    - The runtime image is based on Node 22 Bookworm slim. The application is built as a Next.js standalone image.
    - No current application code invokes `gh`, and no current code sets `GH_TOKEN`.
 
-4. **Smallest integration point while retaining one MCP tool and generic HTTP proxying.**
-   - Keep `proxy_request` as the sole MCP tool and extend its input contract with a clearly distinguished GitHub-command request mode.
-   - Dispatch command-mode requests in the existing MCP route to a server-side GitHub automation handler. Requests in the existing HTTP shape continue through the current `callProxy` path unchanged.
-   - Put shared proxy resolution/key validation/token decryption behind reusable server-side logic so the command handler uses the same selected proxy and stored token rather than receiving a token from the agent. The current implementation has this logic inline in the generic proxy route, so it is not yet reusable.
-   - The GitHub handler should invoke the installed `gh` executable with `GH_TOKEN` in the child process environment and return its result through the existing MCP text response format. No shell/terminal capability is exposed to the agent.
+4. **Command execution integration boundary.**
+   - The existing MCP entry point, `proxy_request`, is the sole agent-facing entry point and must remain so.
+   - The current implementation of `proxy_request` handles HTTP proxy requests only. GitHub command execution does not exist yet.
+   - The server-side command execution path must use the selected proxy's stored GitHub token; the agent must never receive that token or direct terminal access.
+   - The exact request contract for expressing a GitHub automation operation through `proxy_request` has not been specified. This plan does not prescribe or assume additional fields, a payload shape, or a change to the existing tool schema. That interface must be settled before implementation.
 
 5. **Existing tests and project commands.**
    - `package.json` currently defines `dev`, `build`, `start` and `lint`; it has no dedicated unit-test script.
    - The repository has a Playwright UI test at `tests/e2e/ui.spec.js`, with `playwright.config.js`.
    - The database schema is in `scripts/schema.sql`; token encryption is implemented in `lib/crypto.js`; proxy-key hashing and comparison are in `lib/proxykey.js`.
 
-#### Owner decision to settle before Step 1
+#### Owner input needed before implementation
 
-The plan fixes that GitHub requests are interpreted as commands, but the exact command-mode fields/shape sent through `proxy_request` are not yet specified. The smallest compatible direction is an optional, explicit GitHub-command payload on the existing tool; when absent, the existing HTTP method/path/body behavior remains unchanged. Confirm the request shape before implementation so the agent-facing skill and server dispatcher share one contract.
+The owner must define how a GitHub automation request is expressed through the existing `proxy_request` entry point. Do not invent this contract or change the existing tool schema until the owner specifies it. This is an unresolved interface detail, not a proposal or an approved implementation decision.
 
 #### Files reviewed
 
@@ -142,7 +142,7 @@ The plan fixes that GitHub requests are interpreted as commands, but the exact c
 - [ ] Add the GitHub automation service page.
 - [ ] Let the user select the GitHub proxy that the service will use.
 - [ ] Generate one service-level `SKILL.md`.
-- [ ] Document the request format the agent sends through `proxy_request`.
+- [ ] Document the owner-approved request contract the agent sends through `proxy_request`.
 - [ ] Include repository operations.
 - [ ] Include pull request operations.
 - [ ] Include GitHub Actions operations.
@@ -179,16 +179,17 @@ The plan fixes that GitHub requests are interpreted as commands, but the exact c
 - Do not silently expand the scope to other services.
 - Do not add a second MCP tool; `proxy_request` remains the only entry point.
 - Preserve the existing generic proxy behavior.
+- Do not make unapproved architecture or interface decisions on the owner's behalf.
 - Ask the owner when a product or architecture decision is genuinely unresolved.
 
 ## 6. Current status
 
-**Current phase:** Step 0 complete; Step 1 is ready to begin after the command request contract is confirmed.
+**Current phase:** Step 0 complete. Step 1 has not started.
 
 **Completed:** Plan/tracker created; repository review completed and findings recorded above. No application code or runtime behavior was changed.
 
 **In progress:** None.
 
-**Next:** Confirm the command-mode request shape for the existing `proxy_request` tool, then implement Step 1 on this branch.
+**Next:** Obtain the owner's specification for how GitHub automation requests are expressed through `proxy_request`. Then proceed with Step 1.
 
-**Owner input needed:** Confirm the optional GitHub-command payload shape (or authorize the recommended explicit command-mode extension while preserving the existing HTTP request shape).
+**Owner input needed:** Specify the request interface for GitHub automation. No particular payload shape or tool-schema change is assumed or pre-approved.
