@@ -33,7 +33,7 @@ async function run(req, ctx) {
   if (!proxy) return err(404, "Proxy not found");
 
   const auth = req.headers.get("authorization") || "";
-  const key = auth.replace(/^Bearer\\s+/i, "").trim();
+  const key = auth.replace(/^Bearer\s+/i, "").trim();
   if (!key) return err(401, "Missing proxy key");
 
   const provided = Buffer.from(hashProxyKey(key)).toString("hex");
@@ -74,7 +74,7 @@ async function run(req, ctx) {
     !Array.isArray(args) ||
     args.length < 1 ||
     args.length > 100 ||
-    !args.every((arg) => typeof arg === "string" && arg.length >= 1 && arg.length <= 4096 && !arg.includes("\\0"))
+    !args.every((arg) => typeof arg === "string" && arg.length >= 1 && arg.length <= 4096 && !arg.includes("\0"))
   ) {
     return err(400, "Invalid GitHub CLI arguments. Supply 1–100 non-empty strings.");
   }
