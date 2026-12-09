@@ -126,6 +126,12 @@ async function run(req, ctx) {
   try {
     const result = await runGhCommand(args, realToken);
     await log(id, `gh ${commandName}`, result.exit_code === 0 ? 200 : 422);
+    try {
+      await sql`
+        UPDATE proxy_keys SET last_used_at = now()
+        WHERE proxy_id = ${id} AND revoked_at IS NULL
+      `;
+    } catch {}
     return Response.json(result);
   } catch (error) {
     await log(id, `gh ${commandName}`, 400);
