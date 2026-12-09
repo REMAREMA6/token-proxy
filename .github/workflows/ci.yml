@@ -150,7 +150,8 @@ jobs:
             body: JSON.stringify({
               model: "meta/muse-ember-1.1:free",
               messages: [{ role: "user", content: "Reply with exactly: KILO_GATEWAY_OK" }],
-              max_tokens: 120,
+              max_tokens: 512,
+              reasoning: { effort: "minimal" },
               stream: false
             }),
             signal: AbortSignal.timeout(90000)
@@ -161,7 +162,7 @@ jobs:
           }
           const data = await response.json();
           const answer = data?.choices?.[0]?.message?.content;
-          if (typeof answer !== "string" || !answer.trim()) {
+          if (typeof answer !== "string" || !answer.trim() || !answer.includes("KILO_GATEWAY_OK")) {
             const choice = data?.choices?.[0];
             const message = choice?.message;
             console.error("Kilo Gateway returned no assistant text; safe response diagnostics:", JSON.stringify({
