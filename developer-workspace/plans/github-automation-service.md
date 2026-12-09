@@ -1,6 +1,6 @@
 # GitHub automation service: plan and tracker
 
-Status: PLAN. No work for this service has been implemented yet.
+Status: Step 1 implementation is complete; live GitHub acceptance checks remain pending.
 Written: 2026-12-09 from the owner's decisions.
 Base branch: `main`.
 Working branch: `plan/github-automation-service`.
@@ -43,13 +43,18 @@ The current `main` branch already contains:
 - Generated per-proxy `SKILL.md` support.
 - A Docker-based deployment on Render.
 
-Not yet implemented for this plan:
+Implemented on the working branch:
 
-- A command execution path for GitHub CLI operations.
-- Server-side interpretation of GitHub automation requests as `gh` commands.
-- Execution of those commands in the Docker environment using the selected proxy's GitHub token.
+- A command execution path for GitHub CLI operations through the existing `proxy_request` MCP tool.
+- Server-side interpretation of the request body as a JSON array of literal `gh` arguments.
+- Execution of `gh` inside the existing Docker application container using the selected proxy's stored GitHub token.
+- Server-side proxy-key validation, proxy on/off enforcement, token decryption, command execution, output redaction and request logging.
+
+Still not implemented:
+
 - A GitHub automation service page and its generated service-level `SKILL.md`.
 - End-to-end testing with a fresh agent using the generated skill.
+- Live GitHub acceptance tests using a dedicated test proxy/token.
 
 The current application uses generic HTTP forwarding. That describes the starting point, not the intended end state. The architecture is to move requests to the command-execution pattern; HTTP forwarding must not remain as a separate request-handling path in the final architecture. GitHub is the first service being implemented in this plan. The transition must be handled as part of the implementation, without silently expanding the current service scope.
 
@@ -125,23 +130,33 @@ The exact body representation and validation are implementation details, not out
 - `tests/e2e/ui.spec.js`
 - `playwright.config.js`
 
-### Step 1 — Command runner
+### Step 1 — Command runner (implementation complete; live verification pending)
 
-- [ ] Implement the server-side command runner in the existing application/container.
-- [ ] Resolve the selected GitHub proxy and use its stored token for the command.
-- [ ] Make the token available to the GitHub CLI process as `GH_TOKEN`.
-- [ ] Run GitHub CLI operations in the Docker execution environment.
-- [ ] Return the command result to the caller through the existing `proxy_request` response.
-- [ ] Verify that GitHub automation requests are handled through command execution, not a separate HTTP-forwarding path.
+- [x] Implement the server-side command runner in the existing application/container.
+- [x] Resolve the selected GitHub proxy and use its stored token for the command.
+- [x] Make the token available to the GitHub CLI process as `GH_TOKEN`.
+- [x] Run GitHub CLI operations in the existing Docker execution environment.
+- [x] Return the command result to the caller through the existing `proxy_request` response.
+- [x] Replace the HTTP-forwarding handler with command execution; the proxy endpoint no longer forwards arbitrary HTTP requests.
+- [x] Preserve proxy-key last-used tracking and request logging.
 
-**Tests:**
-- [ ] List repositories using `gh`.
-- [ ] Read a repository file using `gh`.
-- [ ] Create a test branch using `gh`.
+**Automated unit tests (6 passing):**
+- [x] Pass each argument literally to `gh` without invoking a shell.
+- [x] Supply only the required environment to the process, including `GH_TOKEN`.
+- [x] Redact the token from returned output.
+- [x] Reject token-printing commands, GitHub host/config overrides and CLI extensions.
+- [x] Reject malformed argument arrays.
+
+**Live GitHub acceptance tests (not yet run):**
+- [ ] List repositories using `gh` through a real GitHub proxy.
+- [ ] Read a repository file using `gh` through the proxy.
+- [ ] Create and verify a disposable test branch.
 - [ ] Confirm a token without the required GitHub permission cannot perform the corresponding operation.
-- [ ] Confirm the proxy's existing off switch prevents use of that proxy.
+- [ ] Confirm the proxy's existing off switch prevents command execution.
 
-**Acceptance:** The server can execute the initial GitHub CLI operations using the selected proxy, with `gh` arguments supplied in the request body and results returned through the existing MCP tool. The implementation follows the command-execution direction and does not preserve HTTP forwarding as a separate final request path.
+**Build verification:** GitHub Actions reports the unit-test, lint and production-build steps passing on the current branch. The full CI job is still running its browser verification.
+
+**Acceptance:** Implementation is complete. Step 1 remains open until the live GitHub acceptance tests above pass with a dedicated test proxy/token.
 
 ### Step 2 — GitHub automation service and skill
 
@@ -190,10 +205,10 @@ The exact body representation and validation are implementation details, not out
 
 ## 6. Current status
 
-**Current phase:** Step 0 complete. Step 1 has not started.
+**Current phase:** Step 0 complete. Step 1 implementation complete; live GitHub acceptance checks pending.
 
-**Completed:** Plan/tracker created; repository review completed and findings recorded above. No application code or runtime behavior was changed.
+**Completed:** Repository review; command runner; request-body argument contract; server-side token use; command-only proxy route; six passing unit tests; CI lint and production build.
 
-**In progress:** None.
+**In progress:** Live GitHub tests for repository listing, file reading, branch creation, insufficient permissions and the proxy off switch.
 
-**Next:** Read `AGENTS.md` and begin Step 1, implementing the owner-approved request-body approach and the command-execution architecture.
+**Next:** Run the live acceptance tests against a dedicated disposable GitHub proxy/token. Do not ask the owner to share the token or proxy key in chat.
