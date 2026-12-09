@@ -68,6 +68,12 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Fresh databases already include the services schema and its backfill state.
+-- Recording this prevents the legacy migration from backfilling them again.
+INSERT INTO schema_migrations (version)
+VALUES ('001_services')
+ON CONFLICT (version) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS request_logs (
   id BIGSERIAL PRIMARY KEY,
   proxy_id UUID NOT NULL REFERENCES proxies(id) ON DELETE CASCADE,
