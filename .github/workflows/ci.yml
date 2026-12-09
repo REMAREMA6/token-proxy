@@ -29,6 +29,8 @@ jobs:
           cache: npm
       - name: Install application dependencies
         run: npm ci
+      - name: Unit tests
+        run: npm test
       - name: Lint
         run: npm run lint
       - name: Production build
