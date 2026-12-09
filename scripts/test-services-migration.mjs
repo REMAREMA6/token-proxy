@@ -23,11 +23,11 @@ const snapshot=()=>rows(`SELECT json_build_object(
  'schema_migrations',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY version),'[]'::json) FROM schema_migrations t)
 ) AS state`);
 const legacySnapshot=()=>rows(`SELECT json_build_object(
- 'users',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY id),'[]'::json) FROM users t),
- 'proxies',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY id),'[]'::json) FROM proxies t),
- 'secrets',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY proxy_id),'[]'::json) FROM secrets t),
- 'proxy_keys',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY id),'[]'::json) FROM proxy_keys t),
- 'request_logs',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY id),'[]'::json) FROM request_logs t)
+ 'users',(SELECT COALESCE(json_agg(json_build_object('id',t.id,'email',t.email,'password_hash',t.password_hash,'created_at',t.created_at) ORDER BY t.id),'[]'::json) FROM users t),
+ 'proxies',(SELECT COALESCE(json_agg(json_build_object('id',t.id,'user_id',t.user_id,'name',t.name,'host',t.host,'is_active',t.is_active,'created_at',t.created_at) ORDER BY t.id),'[]'::json) FROM proxies t),
+ 'secrets',(SELECT COALESCE(json_agg(json_build_object('proxy_id',t.proxy_id,'ciphertext',t.ciphertext,'nonce',t.nonce,'auth_tag',t.auth_tag,'encrypted_dek',t.encrypted_dek,'key_version',t.key_version) ORDER BY t.proxy_id),'[]'::json) FROM secrets t),
+ 'proxy_keys',(SELECT COALESCE(json_agg(json_build_object('id',t.id,'proxy_id',t.proxy_id,'key_hash',t.key_hash,'key_prefix',t.key_prefix,'revoked_at',t.revoked_at,'last_used_at',t.last_used_at,'created_at',t.created_at) ORDER BY t.id),'[]'::json) FROM proxy_keys t),
+ 'request_logs',(SELECT COALESCE(json_agg(json_build_object('id',t.id,'proxy_id',t.proxy_id,'method',t.method,'path',t.path,'status',t.status,'created_at',t.created_at) ORDER BY t.id),'[]'::json) FROM request_logs t)
 ) AS legacy_state`);
 const fixtureSql=`
 DROP SCHEMA public CASCADE;

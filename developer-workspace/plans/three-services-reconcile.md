@@ -122,7 +122,7 @@ Last updated: 2026-12-09
 | ID | Job | Status | Evidence / notes |
 |---|---|---|---|
 | TS-01 | Owner approves this plan | Not started | Waiting on the owner |
-| TS-02 | A: Data model (services, allowed hosts, service keys) and safe migration | In progress | Actions run #125 passed migration, rerun, hostless insert and legacy `/p/` route checks on disposable PostgreSQL 16. Strengthening the test to compare every legacy row and print counts for all post-migration tables before marking Done. |
+| TS-02 | A: Data model (services, allowed hosts, service keys) and safe migration | In progress | Actions run #125 passed migration, rerun, hostless insert and legacy `/p/` route checks on disposable PostgreSQL 16. The stronger full-row preservation assertion initially compared the newly-added `request_logs.service_id` column too; updated it to compare all original columns only. Rerun pending. |
 | TS-03 | B: Add token with name and value only | Not started | |
 | TS-04 | C: Service request route, host lock, service keys, MCP updated | Not started | |
 | TS-05 | D: Direct service create, edit, generate (new key, old revoked), delete | Not started | |
@@ -133,6 +133,6 @@ Last updated: 2026-12-09
 
 ### Running log
 - 2026-12-09: Owner approved implementation. Started job A on `work/services-data-model`; added `services`, `service_hosts`, `service_keys`, nullable `proxies.host`, and nullable `request_logs.service_id` to the fresh schema, plus an additive legacy-host backfill migration. Runtime/database verification is still pending.
-- 2026-12-09: Actions run #125 passed the isolated migration, second-run snapshot, rename/delete rerun, hostless proxy insertion, and legacy `/p/` request. Strengthened the preservation test to compare complete legacy row snapshots and report counts for all post-migration tables; rerun pending.
+- 2026-12-09: Actions run #125 passed the isolated migration, second-run snapshot, rename/delete rerun, hostless proxy insertion, and legacy `/p/` request. The strengthened legacy-row comparison initially included the newly-added `request_logs.service_id` column and failed for that expected schema difference; adjusted it to compare every original column only. Rerun pending.
 - 2026-12-09: Rewritten: tokens need only name and value; services are user-made and separate from proxies; host locked to the service.
 - 2026-12-09: Rewritten again: SKILL.md has three parts (access part never editable); generated file never stored, typed parts saved; allowed hosts list, editable; keys belong to the service and generating a new file revokes that service's old key; no user-saved templates; GitHub automation is built-in and fixed; AI helper is an icon with a chat panel.
