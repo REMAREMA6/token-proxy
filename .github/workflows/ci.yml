@@ -106,3 +106,8 @@ jobs:
             cat /tmp/token-proxy-next.log
             exit 1
           fi
+          if ! node scripts/test-service-route.mjs; then
+            echo "Service route test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            exit 1
+          fi
