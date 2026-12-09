@@ -82,7 +82,7 @@ export default function GitHubAutomation({ proxies = [] }) {
               <option key={proxy.id} value={proxy.id}>{proxy.name} · {proxy.is_active ? "On" : "Paused"}</option>
             ))}
           </select>
-          <p>Only proxies connected to api.github.com are listed. The selected proxy's stored token determines what the agent can do.</p>
+          <p>Only proxies connected to api.github.com are listed. The selected proxy&apos;s stored token determines what the agent can do.</p>
         </div>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         <div className="actions">
