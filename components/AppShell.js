@@ -4,11 +4,11 @@ import Link from "next/link";
 import {usePathname} from "next/navigation";
 import LogoutButton from "@/components/LogoutButton";
 
-const links=[{href:"/",label:"Proxies"},{href:"/activity",label:"Activity"},{href:"/how",label:"How it works"}];
+const links=[{href:"/",label:"Proxies"},{href:"/services",label:"Services"},{href:"/activity",label:"Activity"},{href:"/how",label:"How it works"}];
 
 export default function AppShell({children}) {
  const [open,setOpen]=useState(false); const path=usePathname();
- const isActive=href=>href==="/"?path==="/"||path==="/new"||path.startsWith("/proxies/"):path===href;
+ const isActive=href=>href==="/"?path==="/"||path==="/new"||path.startsWith("/proxies/"):path===href||(href==="/services"&&path.startsWith("/services/"));
  return <>
   <header className="topbar">
    <Link className="logo" href="/"><i/>token proxy</Link>
