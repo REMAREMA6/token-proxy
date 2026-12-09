@@ -110,7 +110,8 @@ export async function POST(req) {
       body: JSON.stringify({
         model: KILO_MODEL,
         messages: [{ role: "system", content: instructions }, ...messages],
-        max_tokens: 350,
+        max_tokens: 512,
+        reasoning: { effort: "minimal" },
         stream: false,
       }),
       signal: AbortSignal.timeout(45_000),
