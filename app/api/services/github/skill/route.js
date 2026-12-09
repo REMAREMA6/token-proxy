@@ -25,20 +25,20 @@ export async function POST(req) {
   }
 
   const proxyId = String(body.proxy_id || "");
-  const [proxy] = await sql\`
+  const [proxy] = await sql`
     SELECT id, name, host FROM proxies
-    WHERE id = \${proxyId} AND user_id = \${uid}
-  \`;
+    WHERE id = ${proxyId} AND user_id = ${uid}
+  `;
   if (!proxy) return Response.json({ error: "GitHub proxy not found." }, { status: 404 });
   if (proxy.host !== "api.github.com") {
     return Response.json({ error: "Select a proxy whose upstream host is api.github.com." }, { status: 400 });
   }
 
   const key = generateProxyKey();
-  await sql\`
+  await sql`
     INSERT INTO proxy_keys (proxy_id, key_hash, key_prefix)
-    VALUES (\${proxy.id}, \${hex(hashProxyKey(key))}::bytea, \${keyPrefix(key)})
-  \`;
+    VALUES (${proxy.id}, ${hex(hashProxyKey(key))}::bytea, ${keyPrefix(key)})
+  `;
 
   const origin = publicOrigin(req);
   const skill = buildGitHubSkill({ proxyId: proxy.id, proxyKey: key, serviceUrl: origin });
