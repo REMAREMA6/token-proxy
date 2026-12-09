@@ -24,7 +24,7 @@ export async function POST(req) {
     return Response.json({ error: "Bad JSON" }, { status: 400 });
   }
 
-  const proxyId = String(body.proxy_id || "");
+  const proxyId = String(body?.proxy_id || "");
   const [proxy] = await sql`
     SELECT id, name, host FROM proxies
     WHERE id = ${proxyId} AND user_id = ${uid}
@@ -42,5 +42,5 @@ export async function POST(req) {
 
   const origin = publicOrigin(req);
   const skill = buildGitHubSkill({ proxyId: proxy.id, proxyKey: key, serviceUrl: origin });
-  return Response.json({ proxy_id: proxy.id, proxy_name: proxy.name, key, skill });
+  return Response.json({ proxy_id: proxy.id, proxy_name: proxy.name, skill }, { headers: { "Cache-Control": "no-store" } });
 }
