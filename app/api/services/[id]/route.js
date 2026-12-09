@@ -42,11 +42,12 @@ export async function PATCH(req, ctx) {
   try { body = await req.json(); } catch { return Response.json({ error: "Bad JSON" }, { status: 400 }); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return Response.json({ error: "Request body must be an object" }, { status: 400 });
   if (Object.keys(body).some((key) => !["name", "hosts", "user_instructions", "extra_info"].includes(key))) return Response.json({ error: "Unexpected field." }, { status: 400 });
-  const name = String(body.name || "").trim().slice(0, 100);
+  if (typeof body.name !== "string" || (body.user_instructions != null && typeof body.user_instructions !== "string") || (body.extra_info != null && typeof body.extra_info !== "string")) return Response.json({ error: "Invalid field type." }, { status: 400 });
+  const name = body.name.trim().slice(0, 100);
   const hosts = cleanHosts(body.hosts);
   const instructions = String(body.user_instructions || "").slice(0, 12000);
   const extra = String(body.extra_info || "").slice(0, 12000);
-  if (!name) return Response.json({ error: "Service name is required." }, { status: 400 });
+  if (!name || /[\\r\\n]/.test(name)) return Response.json({ error: "Enter a single-line service name." }, { status: 400 });
   if (!hosts) return Response.json({ error: "Add between 1 and 20 valid hostnames." }, { status: 400 });
   const [updated] = await sql`
     UPDATE services SET name=${name}, user_instructions=${instructions}, extra_info=${extra}
