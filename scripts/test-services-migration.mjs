@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {readFileSync,writeFileSync} from "node:fs";
+import {writeFileSync} from "node:fs";
 import {sealToken} from "../lib/crypto.js";
 import {generateProxyKey,hashProxyKey} from "../lib/proxykey.js";
 
@@ -22,6 +22,13 @@ const snapshot=()=>rows(`SELECT json_build_object(
  'service_keys',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY id),'[]'::json) FROM service_keys t),
  'schema_migrations',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY version),'[]'::json) FROM schema_migrations t)
 ) AS state`);
+const legacySnapshot=()=>rows(`SELECT json_build_object(
+ 'users',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY id),'[]'::json) FROM users t),
+ 'proxies',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY id),'[]'::json) FROM proxies t),
+ 'secrets',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY proxy_id),'[]'::json) FROM secrets t),
+ 'proxy_keys',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY id),'[]'::json) FROM proxy_keys t),
+ 'request_logs',(SELECT COALESCE(json_agg(to_jsonb(t) ORDER BY id),'[]'::json) FROM request_logs t)
+) AS legacy_state`);
 const fixtureSql=`
 DROP SCHEMA public CASCADE;
 CREATE SCHEMA public;
@@ -67,12 +74,18 @@ run(`INSERT INTO proxy_keys(proxy_id,key_hash,key_prefix) VALUES ('${fixtureProx
 
 const legacyTables=["users","proxies","secrets","proxy_keys","request_logs"];
 const before=counts(legacyTables);
+const beforeLegacySnapshot=legacySnapshot();
 assert.deepEqual(before,{users:2,proxies:3,secrets:3,proxy_keys:5,request_logs:3});
-console.log("PASS: isolated legacy fixture seeded; pre-migration row counts:",JSON.stringify(before));
+console.log("PRE-MIGRATION ROW COUNTS:",JSON.stringify(before));
 
 psql(["-q","-f","scripts/migrations/001_services.sql"]);
 const after=counts(legacyTables);
 assert.deepEqual(after,before,"legacy table row counts changed during migration");
+assert.deepEqual(legacySnapshot(),beforeLegacySnapshot,"legacy row contents changed during migration");
+const afterAll=counts([...legacyTables,"services","service_hosts","service_keys","schema_migrations"]);
+assert.deepEqual(afterAll,{users:2,proxies:3,secrets:3,proxy_keys:5,request_logs:3,services:3,service_hosts:3,service_keys:0,schema_migrations:1});
+console.log("POST-MIGRATION ROW COUNTS:",JSON.stringify(afterAll));
+console.log("PASS: every legacy row is unchanged, and all post-migration table counts match expected values.");
 const mapping=rows(`SELECT count(*)::int AS n FROM proxies p WHERE p.host IS NOT NULL AND (SELECT count(*) FROM services s JOIN service_hosts h ON h.service_id=s.id WHERE s.proxy_id=p.id AND s.type='direct' AND h.host=p.host)=1`)[0].n;
 assert.equal(mapping,3,"every legacy proxy with a host must have exactly one direct service with that host");
 assert.equal(rows("SELECT count(*)::int AS n FROM services")[0].n,3);
