@@ -150,7 +150,7 @@ jobs:
             body: JSON.stringify({
               model: "meta/muse-ember-1.1:free",
               messages: [{ role: "user", content: "Reply with exactly: KILO_GATEWAY_OK" }],
-              max_tokens: 30,
+              max_tokens: 120,
               stream: false
             }),
             signal: AbortSignal.timeout(90000)
