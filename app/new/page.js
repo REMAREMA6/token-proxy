@@ -35,7 +35,7 @@ export default function NewTokenPage(){
   <div className="hero"><h1>Your token is <em>secure.</em></h1><p>{result.name} has been added as a proxy. The token is encrypted on the server.</p></div>
   <div className="card"><div className="card-body" style={{paddingTop:26}}>
    <div className="note">No agent key or SKILL.md was created. Create a service later to choose its allowed hosts and generate agent access.</div>
-   <div className="actions"><Link href="/" className="btn">All proxies</Link><Link href="/new" className="btn btn-primary">Add another token</Link></div>
+   <div className="actions"><Link href="/" className="btn">All proxies</Link><button type="button" className="btn btn-primary" onClick={()=>{setResult(null);setName("");setValue("");setBusy(false);}}>Add another token</button></div>
   </div></div>
  </div></AppShell>;
 
