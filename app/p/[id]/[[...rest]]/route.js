@@ -6,7 +6,7 @@ import { runGhCommand } from "@/lib/github-command";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_BODY = 64 * 1024;
+const MAX_BODY = 512 * 1024;
 const RATE_LIMIT = 120;
 
 function err(status, message, extra = {}) {
@@ -61,8 +61,23 @@ async function run(req, ctx) {
   `;
   if (count >= RATE_LIMIT) return err(429, "Rate limit exceeded", { "retry-after": "60" });
 
-  const bytes = Buffer.from(await req.arrayBuffer());
-  if (bytes.length > MAX_BODY) return err(413, "Request too large");
+  const contentLength = Number(req.headers.get("content-length") || 0);
+  if (contentLength > MAX_BODY) return err(413, "Request too large");
+  const reader = req.body?.getReader();
+  if (!reader) return err(400, "Request body is required.");
+  const chunks = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalBytes += value.byteLength;
+    if (totalBytes > MAX_BODY) {
+      await reader.cancel();
+      return err(413, "Request too large");
+    }
+    chunks.push(Buffer.from(value));
+  }
+  const bytes = Buffer.concat(chunks, totalBytes);
 
   let args;
   try {
