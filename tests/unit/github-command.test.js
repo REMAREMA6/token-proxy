@@ -29,11 +29,11 @@ function fakeSpawn(expected) {
 test("runs gh with literal argument array and a restricted environment", async () => {
   const args = ["repo", "list", "--limit", "5"];
   const result = await runGhCommand(args, "secret-token-for-test", {
-    spawnImpl: fakeSpawn({ args, stdout: "repo-one\\n" }),
+    spawnImpl: fakeSpawn({ args, stdout: "repo-one\n" }),
     mkdtempImpl: async () => "/tmp/token-proxy-gh-test",
     rmImpl: async () => {},
   });
-  assert.deepEqual(result, { exit_code: 0, stdout: "repo-one\\n", stderr: "" });
+  assert.deepEqual(result, { exit_code: 0, stdout: "repo-one\n", stderr: "" });
 });
 
 test("redacts the token from command output", async () => {
