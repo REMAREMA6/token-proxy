@@ -119,8 +119,8 @@ test("GitHub automation generates and downloads a proxy-bound skill",async({page
  const download=await downloadPromise;
  expect(download.suggestedFilename()).toBe("github-automation-SKILL.md");
  const downloaded=fs.readFileSync(await download.path(),"utf8");
- expect(downloaded).toContain("https://token-proxy-wb30.onrender.com/api/mcp");
- expect(downloaded).toContain("proxy-");
+ expect(downloaded).toContain("http://127.0.0.1:3000/api/mcp");
+ expect(downloaded).toContain("00000000-0000-4000-8000-000000000001");
  expect(downloaded).toContain("Repository operations");
  expect(downloaded).toContain("Pull request operations");
  expect(downloaded).toContain("GitHub Actions operations");
