@@ -63,13 +63,13 @@ function validArguments(args) {
     Array.isArray(args) &&
     args.length >= 1 &&
     args.length <= 100 &&
-    args.every((arg) => typeof arg === "string" && arg.length >= 1 && arg.length <= 4096 && !arg.includes("\\0"))
+    args.every((arg) => typeof arg === "string" && arg.length >= 1 && arg.length <= 4096 && !arg.includes("\0"))
   );
 }
 
 function ownBase() {
   const override = process.env.MCP_PROXY_BASE;
-  if (override) return override.replace(/\\/+$/, "");
+  if (override) return override.replace(/\/+$/, "");
   return `http://127.0.0.1:${process.env.PORT || 3000}`;
 }
 
@@ -104,11 +104,11 @@ async function callProxy(args) {
     }
     let output = [
       `Exit code: ${payload.exit_code}`,
-      payload.stdout ? `STDOUT:\\n${payload.stdout}` : "",
-      payload.stderr ? `STDERR:\\n${payload.stderr}` : "",
-    ].filter(Boolean).join("\\n\\n");
+      payload.stdout ? `STDOUT:\n${payload.stdout}` : "",
+      payload.stderr ? `STDERR:\n${payload.stderr}` : "",
+    ].filter(Boolean).join("\n\n");
     output = output.split(proxyKey).join("[REDACTED]");
-    if (output.length > MAX_OUT) output = output.slice(0, MAX_OUT) + "\\n[Output truncated]";
+    if (output.length > MAX_OUT) output = output.slice(0, MAX_OUT) + "\n[Output truncated]";
     return textResult(output || "Command completed with no output.", payload.exit_code !== 0);
   } catch (e) {
     return textResult(
