@@ -113,7 +113,7 @@ export async function POST(req) {
         max_tokens: 350,
         stream: false,
       }),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(45_000),
       cache: "no-store",
     });
   } catch {
