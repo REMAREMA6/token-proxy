@@ -49,20 +49,17 @@ export async function PATCH(req, ctx) {
   if (!name) return Response.json({ error: "Service name is required." }, { status: 400 });
   if (!hosts) return Response.json({ error: "Add between 1 and 20 valid hostnames." }, { status: 400 });
   const [updated] = await sql`
-    WITH changed AS (
-      UPDATE services SET name=${name}, user_instructions=${instructions}, extra_info=${extra}
-      WHERE id=${id} AND user_id=${uid} AND type='direct'
-      RETURNING id, name
-    ), removed AS (
-      DELETE FROM service_hosts h USING changed c WHERE h.service_id=c.id RETURNING h.service_id
-    ), added AS (
-      INSERT INTO service_hosts(service_id,host)
-      SELECT c.id, host FROM changed c CROSS JOIN unnest(${hosts}::text[]) AS host
-      RETURNING service_id
-    )
-    SELECT c.id, c.name FROM changed c
+    UPDATE services SET name=${name}, user_instructions=${instructions}, extra_info=${extra}
+    WHERE id=${id} AND user_id=${uid} AND type='direct'
+    RETURNING id, name
   `;
   if (!updated) return Response.json({ error: "Not found" }, { status: 404 });
+  await sql`DELETE FROM service_hosts WHERE service_id=${id} AND host <> ALL(${hosts}::text[])`;
+  await sql`
+    INSERT INTO service_hosts(service_id,host)
+    SELECT ${id}, host FROM unnest(${hosts}::text[]) AS host
+    ON CONFLICT (service_id,host) DO NOTHING
+  `;
   return Response.json({ service: { ...updated, hosts } });
 }
 
