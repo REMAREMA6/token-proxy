@@ -38,8 +38,14 @@ export async function POST(req) {
     return Response.json({ error: "Session expired. Please log in again." }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
+  const contentLength = Number(req.headers.get("content-length") || 0);
+  if (contentLength > 16_000) return Response.json({ error: "Keep the chat request under 16 KB." }, { status: 413, headers: { "Cache-Control": "no-store" } });
   let body;
-  try { body = await req.json(); } catch {
+  try {
+    const raw = await req.text();
+    if (raw.length > 16_000) return Response.json({ error: "Keep the chat request under 16 KB." }, { status: 413, headers: { "Cache-Control": "no-store" } });
+    body = JSON.parse(raw);
+  } catch {
     return Response.json({ error: "Send a valid chat message." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
   if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((key) => key !== "messages")) {
