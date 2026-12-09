@@ -25,7 +25,8 @@ async function log(proxyId, path, status) {
 }
 
 async function run(req, ctx) {
-  const { id } = await ctx.params;
+  const { id, rest } = await ctx.params;
+  if (Array.isArray(rest) && rest.length > 0) return err(404, "Command requests must target the proxy root.");
 
   const [proxy] = await sql`
     SELECT id, host, is_active FROM proxies WHERE id = ${id}
