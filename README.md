@@ -1,100 +1,120 @@
-# token proxy
+# Token Proxy
 
-A web app where a user uploads an API token and gets back:
+Token Proxy keeps your API tokens on the server and gives your agents controlled access through services.
 
-1. a **proxy** — a URL that behaves like the real API, and
-2. a **`SKILL.md`** file the user hands to any AI agent.
+A **token** is the credential you add. A **proxy** stores that token securely and can be switched on or off. A **service** connects a proxy to a list of allowed API hosts and gives an agent its own access key and instructions.
 
-The proxy swaps in the real token on the server and forwards the request. **The agent
-never sees the real token.** The user can switch a proxy off/on and regenerate its key at
-any time; the real token is never touched.
+Live app: https://token-proxy-wb30.onrender.com
 
-Live: https://token-proxy-wb30.onrender.com
+## The three things
 
-## How it works
+### Token
 
-- The user signs up, adds a token, and names its host (e.g. `api.github.com`).
-- The token is encrypted with AES-256-GCM envelope encryption and stored in Neon Postgres.
-- A proxy key (`px_live_…`) is generated and shown once. Only its SHA-256 hash is stored.
-- The agent calls `https://token-proxy-wb30.onrender.com/p/<proxy_id>/<path>` with
-  `Authorization: Bearer <proxy key>`. The proxy forwards to `https://<host>/<path>` with
-  the real token attached, and returns the response.
-- The proxy is **locked to one host**. Nothing the agent sends can change the target host.
+Add a token with only a name and its value. You do not enter a host when adding it. The token is encrypted on the server and is never included in an agent's downloaded file or sent to the AI helper.
 
-## Storage
+You can add multiple tokens. Each token has its own proxy and on/off switch.
 
-| Secret | Stored as |
+### Proxy
+
+The proxy keeps the real token and attaches it to requests on the server. It does not add permissions to the token: an agent can do only what the real token itself is allowed to do.
+
+A proxy can be shared by more than one service. Switching a proxy off pauses access through every service using it. Deleting a service does not delete the proxy or its token.
+
+### Service
+
+A service is separate from a proxy. It has a name, a type (direct or automation), the proxy it uses, a list of allowed hosts, and two optional saved text fields.
+
+- **Direct service:** instructions for an agent to reach one or more allowed API hosts.
+- **Custom automation service:** works the same way, with your own task instructions.
+- **Built-in GitHub automation:** a fixed product service for `api.github.com`. Its access instructions and allowed host cannot be edited.
+
+You can edit a service's name, proxy, allowed hosts and saved text later. Allowed hosts belong to the service, not the proxy. An agent cannot change the destination by changing the URL path, request headers or following a redirect. If two services share a proxy, each service is still limited to its own host list.
+
+## Generate the agent's SKILL.md
+
+Open a service and press **Generate**. The app creates a new key for that service and downloads a `SKILL.md` file. The file is generated for the download and is never stored by the app.
+
+The file has three parts:
+
+1. **Access instructions** — written by Token Proxy. It explains the service endpoint, the allowed hosts and how the agent authenticates. This part cannot be edited.
+2. **Your instructions** — optional text you write about how the agent should use the token.
+3. **Extra information** — optional additional details, such as addresses or context the agent needs.
+
+The text in parts 2 and 3 is saved with the service, so you do not need to type it again when generating another file. The downloaded file itself is not saved.
+
+### Service keys
+
+Each service has its own key. Only a hash of the key is stored.
+
+- Generating a new file creates a new key and immediately revokes the previous key for that same service.
+- Generating a file for one service does not revoke keys for another service, even if both services use the same proxy.
+- The key appears in the downloaded file. Keep that file private and give it only to the agent that needs the access.
+- If a key is lost or exposed, generate a new file for that service.
+
+The real API token is never in the `SKILL.md`. The service adds it to the upstream request on the server.
+
+## The workspace helper
+
+The helper icon in the corner opens a chat panel. It can use workspace names, allowed hosts, proxy on/off status and recent request metadata to suggest a name or the next click.
+
+The helper is read-only. It cannot create, edit or delete proxies or services, and it never receives real tokens or keys.
+
+## Request flow
+
+The generated file gives the agent a service endpoint in this form:
+
+```text
+https://<your-site>/s/<service-id>/<allowed-host>/<api-path>
+```
+
+The agent sends the service key as a bearer credential. Token Proxy checks that the key belongs to the service, checks that the proxy is on, verifies the requested host against that service's allowlist, and then forwards the request with the real token attached.
+
+The built-in GitHub automation uses the same service route, locked to `api.github.com`.
+
+## Security and storage
+
+| Information | How it is handled |
 |---|---|
-| Real token | AES-256-GCM ciphertext, per-token data key wrapped by `MASTER_KEY` (env), proxy id as AAD |
-| Proxy key | SHA-256 hash only; prefix shown for display |
-| User password | bcrypt (cost 12) |
+| Real API token | Encrypted on the server with AES-256-GCM envelope encryption |
+| Service key | Only a hash and display prefix are stored |
+| Generated `SKILL.md` | Downloaded once; not stored by the app |
+| Service instructions and extra information | Saved with the service |
+| Request activity | Method, path, status and time; no request headers or bodies |
+
+Other protections include owner-scoped management routes, host allowlisting, no automatic redirect following, token scrubbing from responses, request/response size limits, timeouts and rate limits. Existing legacy `/p/<proxy-id>/...` proxy links remain supported so previously issued files continue to work.
 
 ## Environment
 
-| Var | What |
+| Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | Neon pooled Postgres connection string |
-| `MASTER_KEY` | 32 random bytes, base64 (wraps the per-token data keys) |
-| `SESSION_SECRET` | random string, signs the httpOnly session cookie |
+| `DATABASE_URL` | Neon Postgres connection string |
+| `MASTER_KEY` | 32 random bytes, base64; wraps the per-token encryption keys |
+| `SESSION_SECRET` | Signs the httpOnly session cookie |
+| `KILOGATE` | Server-side Kilo Gateway API key used by the AI helper |
 
-`.env*` is gitignored. Never commit these.
-
-## Safety rules implemented
-
-- Separate, revocable proxy key per proxy; regenerating revokes the old key instantly.
-- Host is fixed at creation; path is appended to `https://<host>`, so host-override
-  attempts cannot reach another host.
-- No redirects followed (`redirect: "manual"`); redirects are returned as-is.
-- The real token is scrubbed from any response body or `Location` header that echoes it.
-- Request bodies capped at 10 MB; upstream timeout 30 s; rate limit 120 req/min per proxy.
-- Request logs store method, path (no query), and status only — never headers or bodies.
-- Cross-user access returns 404; management routes require a valid session.
-- Database cold-start failures return `503` with `Retry-After` instead of hanging.
+Set production values in the hosting provider's environment settings. A GitHub Actions secret is available to workflows only; it does not automatically configure the Render service. Never commit or log secret values.
 
 ## Develop
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in the three vars
+cp .env.example .env.local
+# Fill in the required environment variables in .env.local.
 npm run dev
 ```
 
-Schema lives in `scripts/schema.sql`.
+The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`.
+
+## Tests
+
+GitHub Actions runs lint, production build, responsive browser tests, migration/legacy-route verification and isolated acceptance tests for token creation, service host restrictions, service-key rotation, GitHub automation and the live AI helper when its workflow secret is configured.
+
+Use synthetic credentials and an isolated test database. Never run destructive tests against the production database or print real secrets.
 
 ## Deploy
 
-Hosted on Render as a Docker web service (free plan, Ohio). Push to `main`; the Dockerfile
-builds the Next standalone image and Render redeploys automatically.
+The app is hosted on Render as a Docker web service. Push to `main` to trigger the configured deployment. Configure `DATABASE_URL`, `MASTER_KEY`, `SESSION_SECRET` and `KILOGATE` in the Render service environment.
 
-```bash
-git push origin main
-```
+## Legacy route
 
-Set the three env vars on the Render service (`DATABASE_URL`, `MASTER_KEY`,
-`SESSION_SECRET`). Point your own domain at the service if you want a shorter URL.
-
-## MCP endpoint
-
-`/api/mcp` lets an AI client that cannot reach this site directly (for example Claude in its
-sandbox) use any of your proxies. Add `https://<your-site>/api/mcp` as a custom connector.
-
-```
-AI  ->  /api/mcp  ->  your proxy (/p/<proxy_id>/...)  ->  GitHub / Inworld / any service
-```
-
-- One tool: `proxy_request` with `proxy_id`, `proxy_key`, `method`, `path` and an optional
-  `body`. The id and key come from the proxy's `SKILL.md`.
-- The MCP only calls this site's own proxy. It knows nothing about the services behind it.
-  The real token is still added by the proxy, and the proxy's key check, on/off switch,
-  rate limit and request log all still apply.
-- The proxy key is the only lock. There is no separate MCP password and no env vars to set.
-- It always calls its own container (`127.0.0.1:$PORT`), never an address taken from request
-  headers. `MCP_PROXY_BASE` can override that for testing.
-- Replies are text only. Binary responses (audio, images) are not returned, and text over
-  60,000 characters is cut.
-- The generated `SKILL.md` explains this route to the AI.
-
-## Legacy
-
-`legacy/` holds the earlier single-token vault (plain HTML + one serverless function). The
-new app supersedes it.
+The original proxy route at `/p/<proxy-id>/...` remains available for older proxy keys and previously distributed `SKILL.md` files. New agent access should be generated from a service so host restrictions and keys belong to that service.
