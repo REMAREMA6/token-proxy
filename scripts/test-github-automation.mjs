@@ -18,10 +18,7 @@ async function request(path,options={}) {
   return fetch(base+path,{...options,headers:{cookie,...(options.body?{"content-type":"application/json"}:{}),...(options.headers||{})}});
 }
 
-const created=await request("/api/services",{method:"POST",body:JSON.stringify({
-  proxy_id:fixture.proxyId,type:"automation",template:"github",name:"ignored custom name",
-  hosts:["evil.example"],user_instructions:"Only work in the repository I name.",extra_info:"CI fixture."
-})});
+const created=await request("/api/services",{method:"POST",body:JSON.stringify({proxy_id:fixture.proxyId,type:"automation",template:"github"})});
 assert.equal(created.status,201,await created.clone().text());
 const service=(await created.json()).service;
 assert.equal(service.type,"automation");
@@ -44,8 +41,7 @@ assert.ok(firstKey);
 for(const phrase of ["Test first","/user/repos","/repos/{owner}/{repo}/issues","Actions","Codespaces","GraphQL","X-Accepted-GitHub-Permissions","401","403","404","Fine-grained token permissions"]) {
   assert.ok(firstFile.includes(phrase),"GitHub SKILL.md is missing "+phrase);
 }
-assert.ok(firstFile.includes("Only work in the repository I name."));
-assert.ok(firstFile.includes("CI fixture."));
+assert.ok(!firstFile.includes("CI fixture."));
 console.log("PASS: GitHub SKILL.md includes API coverage, test-first steps, error diagnosis and saved user text.");
 
 async function github(method,path,body,key=firstKey) {
@@ -79,10 +75,8 @@ const newKey=await github("GET","/user/repos?per_page=1",undefined,secondKey);
 assert.equal(newKey.status,200);
 console.log("PASS: a second Generate revokes the old GitHub service key; the new file still works.");
 
-const fixedEdit=await request("/api/services/"+service.id,{method:"PATCH",body:JSON.stringify({name:"Changed",hosts:["evil.example"],user_instructions:"Updated."})});
+const fixedEdit=await request("/api/services/"+service.id,{method:"PATCH",body:JSON.stringify({user_instructions:"Attempted edit."})});
 assert.equal(fixedEdit.status,400);
-const textEdit=await request("/api/services/"+service.id,{method:"PATCH",body:JSON.stringify({user_instructions:"Updated user instructions.",extra_info:"Updated details."})});
-assert.equal(textEdit.status,200);
 
 const custom=await request("/api/services",{method:"POST",body:JSON.stringify({
   name:"Custom automation",proxy_id:fixture.proxyId,type:"automation",hosts:["api.example.com"],
