@@ -5,7 +5,8 @@ import {execFileSync} from "node:child_process";
 const f=JSON.parse(readFileSync("/tmp/token-proxy-service-route-fixture.json","utf8"));
 const base="http://127.0.0.1:3000";
 async function call(serviceId,key,host,path="/",headers={}) {
-  return fetch(`${base}/s/${serviceId}/${host}${path}`,{
+  const suffix = path === "/" ? "" : path;
+  return fetch(`${base}/s/${serviceId}/${host}${suffix}`,{
     headers:{authorization:`Bearer ${key}`,...headers},redirect:"manual"
   });
 }
