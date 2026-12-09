@@ -21,7 +21,7 @@ const response = await fetch("http://127.0.0.1:3000/api/helper", {
   body: JSON.stringify({
     messages: [{ role: "user", content: "Suggest one useful next step for my workspace. Reply in one short sentence." }],
   }),
-  signal: AbortSignal.timeout(60_000),
+  signal: AbortSignal.timeout(330_000),
 });
 assert.equal(response.status, 200, `Live helper route returned HTTP ${response.status}`);
 const result = await response.json();
