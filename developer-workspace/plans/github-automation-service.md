@@ -174,14 +174,14 @@ The exact body representation and validation are implementation details, not out
 - [x] Issue a separate proxy key for the generated skill without revoking existing active keys.
 - [x] Add unit tests for proxy binding, required skill sections, and the single MCP entry point.
 - [x] Add a responsive browser test for the GitHub automation page.
-- [x] Exercise the Generate SKILL.md action in Playwright using isolated fixture data.
-- [x] Verify the downloaded file name and inspect the downloaded skill content in Playwright.
-- [x] Run lint and production build successfully.
-- [x] Run the complete Playwright browser suite successfully across configured desktop, tablet, and mobile viewports.
+- [ ] Exercise the Generate SKILL.md action in Playwright using isolated fixture data (added; waiting for a CI run on the updated commit).
+- [ ] Verify the downloaded file name and inspect the downloaded skill content in Playwright (added; waiting for a CI run on the updated commit).
+- [x] Run lint and production build successfully in CI run #107 on the earlier Step 2 commit.
+- [x] Run the complete Playwright browser suite successfully in CI run #107 on the earlier Step 2 commit; that run verified the service page and selector across configured viewports.
 
 **Implementation note:** Existing proxy keys are stored as hashes and cannot be retrieved. The service therefore issues a new dedicated key for the generated skill and leaves existing keys active. The generated key is included in the downloaded skill file and is not retrievable later.
 
-**Acceptance:** Complete for automated implementation verification. The page generates and downloads a complete skill file for the selected GitHub proxy. The file teaches the agent to use the existing `proxy_request` tool; it does not introduce another MCP tool.
+**Acceptance:** Implementation is complete. The page is covered by a successful browser render test. The added end-to-end generate/download assertion still needs a CI run on the latest commit before the final automated acceptance can be marked complete. The file teaches the agent to use the existing `proxy_request` tool; it does not introduce another MCP tool.
 
 ### Step 3 — Deployed runtime verification (real account and token)
 
@@ -220,10 +220,10 @@ The exact body representation and validation are implementation details, not out
 
 ## 6. Current status
 
-**Current phase:** Step 0 complete. Step 1 implementation complete; real-account acceptance checks deferred to Step 3. Step 2 implementation and the previous full CI run are complete; a fresh CI run is required after the final documentation and browser-test updates.
+**Current phase:** Step 0 complete. Step 1 implementation complete; real-account acceptance checks deferred to Step 3. Step 2 implementation is complete; its original page-render browser test passed in CI run #107. A final CI run is still needed for the strengthened generate/download test and latest changes.
 
 **Completed:** Repository review; command runner; request-body argument contract; server-side token use; command-only proxy route; six passing unit tests; GitHub automation page; proxy selection; dedicated skill-key issuance; service-level SKILL.md; README update; separate deployed runtime verification procedure.
 
-**Current work:** Re-run CI after the final Playwright skill-generation/download test and documentation changes. Real GitHub account/token tests are reserved for the deployed browser session described in `github-runtime-verification.md`.
+**Current work:** Obtain a CI run for the latest commit so the new Playwright skill-generation/download test and final changes are verified. Real GitHub account/token tests are reserved for the deployed browser session described in `github-runtime-verification.md`.
 
 **Next:** Confirm the final CI run passes, then proceed to deployed runtime verification in the browser. Never ask the owner to paste the real token or proxy key into chat.
