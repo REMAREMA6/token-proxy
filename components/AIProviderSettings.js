@@ -23,6 +23,6 @@ export default function AIProviderSettings(){
   <div className="field"><label htmlFor="ai-key">API key <span>{configured?"Enter a new key only to replace the saved one.":"Required"}</span></label><input id="ai-key" type="password" autoComplete="new-password" value={apiKey} onChange={e=>setApiKey(e.target.value)} required={!configured} placeholder={configured?"Saved securely · leave blank only if not replacing": "Paste your provider API key"}/></div>
   <div className="actions"><button className="btn btn-primary" disabled={busy||!apiKey.trim()} type="submit">{busy?"Saving…":"Save provider"}</button>{configured?<><button className="btn" type="button" disabled={busy} onClick={test}>Test connection</button><button className="btn" type="button" disabled={busy} onClick={remove}>Remove</button></>:null}</div>
   {message?<p role="status" className="error-text">{message}</p>:null}
-  <p className="muted" style={{marginTop:18,fontSize:13}}>Your AI key is encrypted at rest with the app's master encryption key. It is never returned to this page, included in workspace context, or written to application logs.</p>
+  <p className="muted" style={{marginTop:18,fontSize:13}}>Your AI key is encrypted at rest with the app&apos;s master encryption key. It is never returned to this page, included in workspace context, or written to application logs.</p>
  </form></section>;
 }
