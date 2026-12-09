@@ -94,6 +94,26 @@ test("five tokens can be added with only a name and value",async({page},testInfo
   await expect(page.getByRole("switch",{name:`${name} access`})).toHaveAttribute("aria-checked","true");
  }
 });
+test("direct service list and create form render",async({page},testInfo)=>{
+ await addFixtureSession(page);
+ await page.goto("/services");
+ await expect(page.getByRole("heading",{name:/your services/i})).toBeVisible();
+ await expect(page.getByText("No services yet")).toBeVisible();
+ await page.getByRole("link",{name:"Create your first service"}).click();
+ await expect(page).toHaveURL(/\/services\/new/);
+ await expect(page.getByRole("heading",{name:/create a direct service/i})).toBeVisible();
+ await expect(page.getByLabel("Service name")).toBeVisible();
+ await expect(page.getByLabel("Token / proxy")).toBeVisible();
+ await expect(page.getByLabel("Allowed hosts")).toBeVisible();
+ await expect(page.getByLabel("User instructions")).toBeVisible();
+ await expect(page.getByLabel("Additional information")).toBeVisible();
+ await page.getByLabel("Service name").fill("CI direct service");
+ await page.getByLabel("Allowed hosts").fill("api.github.com");
+ expect(await page.locator("form").evaluate(form=>form.checkValidity())).toBe(true);
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
+ expect(overflow).toBe(false);
+ await captureAndValidate(page,"new-service-"+testInfo.project.name);
+});
 test("unauthenticated visitors are sent to authentication",async({page})=>{
  await page.goto("/");
  await expect(page).toHaveURL(/\/login/);
