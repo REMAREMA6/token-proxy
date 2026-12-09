@@ -45,7 +45,7 @@ assert.ok(!firstFile.includes("CI fixture."));
 console.log("PASS: GitHub SKILL.md includes API coverage, test-first steps, error diagnosis and saved user text.");
 
 async function github(method,path,body,key=firstKey) {
-  const options={method,headers:{authorization:"Bearer "+key,accept:"application/vnd.github+json","x-github-api-version":"2022-11-28"}};
+  const options={method,headers:{authorization:"Bearer "+key,accept:"application/vnd.github+json","x-github-api-version":"2026-03-10"}};
   if(body) { options.headers["content-type"]="application/json"; options.body=JSON.stringify(body); }
   return fetch(base+"/s/"+generatedServiceId+"/api.github.com"+path,options);
 }
