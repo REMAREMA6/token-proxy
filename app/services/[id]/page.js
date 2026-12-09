@@ -16,6 +16,6 @@ export default async function ServiceDetailPage({params}){
  return <AppShell><div className="page narrow"><Link className="back" href="/services">← All services</Link>
   <div className="hero"><h1>{service.name}</h1><p>{github?"Built-in GitHub automation":service.type==="automation"?"Custom automation service":"Direct service"} · connected to {service.proxy_name} · proxy {service.is_active?"on":"paused"}</p></div>
   <section className="card"><div className="card-head"><h2>Generate agent access</h2></div><div className="card-body"><ServiceActions service={service}/></div></section>
-  <section className="card"><div className="card-head"><h2>{github?"Your additional instructions":"Edit service"}</h2></div><div className="card-body"><ServiceForm proxies={[]} service={service} type={service.type} template={service.automation_template}/></div></section>
+  {github?<section className="card"><div className="card-body"><p>The built-in GitHub automation is a fixed product template. Its instructions, name and allowed host cannot be edited.</p></div></section>:<section className="card"><div className="card-head"><h2>Edit service</h2></div><div className="card-body"><ServiceForm proxies={[]} service={service} type={service.type} template={service.automation_template}/></div></section>}
  </div></AppShell>;
 }
