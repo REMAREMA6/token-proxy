@@ -34,7 +34,7 @@ export async function POST(req) {
   const hosts = template === "github" ? ["api.github.com"] : cleanHosts(body.hosts);
   const instructions = String(body.user_instructions || "").slice(0,12000);
   const extra = String(body.extra_info || "").slice(0,12000);
-  if (!name || /[\\r\\n]/.test(name)) return Response.json({ error: "Enter a single-line service name." }, { status: 400 });
+  if (!name || /[\r\n]/.test(name)) return Response.json({ error: "Enter a single-line service name." }, { status: 400 });
   if (!hosts) return Response.json({ error: "Add between 1 and 20 valid hostnames." }, { status: 400 });
   const [created] = await sql`INSERT INTO services(user_id,name,type,automation_template,proxy_id,user_instructions,extra_info)
     SELECT ${uid},${name},${type},${template},id,${instructions},${extra} FROM proxies WHERE id=${body.proxy_id} AND user_id=${uid}
