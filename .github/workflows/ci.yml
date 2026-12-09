@@ -101,4 +101,8 @@ jobs:
             sleep 2
           done
           curl --silent --fail http://127.0.0.1:3000/login >/dev/null
-          node scripts/test-legacy-proxy-route.mjs
+          if ! node scripts/test-legacy-proxy-route.mjs; then
+            echo "Legacy route test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            exit 1
+          fi
