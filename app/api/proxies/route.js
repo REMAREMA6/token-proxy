@@ -37,9 +37,10 @@ export async function POST(req) {
     return Response.json({ error: "Request body must be an object" }, { status: 400 });
   }
 
-  if (Object.prototype.hasOwnProperty.call(body, "host")) {
+  const unexpectedFields = Object.keys(body).filter((field) => !["name", "value"].includes(field));
+  if (unexpectedFields.length) {
     return Response.json(
-      { error: "Hosts are configured on a service, not when adding a token." },
+      { error: "Only name and value are accepted. Hosts are configured on a service." },
       { status: 400 }
     );
   }
