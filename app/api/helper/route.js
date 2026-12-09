@@ -1,5 +1,7 @@
 import { currentUser, clearSessionCookie } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { openUserSecret } from "@/lib/crypto";
+import { callProvider } from "@/lib/ai-provider";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -7,8 +9,6 @@ export const dynamic = "force-dynamic";
 const recentRequests = new Map();
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 20;
-const KILO_URL = "https://ai-gateway.kilo.ai/api/v1/chat/completions";
-const KILO_MODEL = "meta/muse-ember-1.1:free";
 
 function cleanMessages(value) {
   if (!Array.isArray(value) || value.length < 1 || value.length > 8) return null;
@@ -23,15 +23,6 @@ function cleanMessages(value) {
   return messages;
 }
 
-function outputText(response) {
-  const content = response?.choices?.[0]?.message?.content;
-  if (typeof content === "string") return content.trim();
-  if (Array.isArray(content)) return content
-    .filter((item) => item?.type === "text" && typeof item.text === "string")
-    .map((item) => item.text)
-    .join("\n").trim();
-  return "";
-}
 
 export async function POST(req) {
   const userId = await currentUser();
@@ -62,8 +53,10 @@ export async function POST(req) {
   recent.push(now);
   recentRequests.set(userId, recent);
 
-  const apiKey = process.env.KILOGATE;
-  if (!apiKey) return Response.json({ error: "The helper is not connected yet. Add KILOGATE to the app's server environment to enable it." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  const [providerRow] = await sql`SELECT provider, model, endpoint, ciphertext, nonce, auth_tag AS "authTag", encrypted_dek AS "encryptedDek" FROM user_ai_providers WHERE user_id=${userId}`;
+  if (!providerRow) return Response.json({ error: "Connect your AI provider in Settings before using the helper." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  let apiKey;
+  try { apiKey = openUserSecret(providerRow, userId); } catch { return Response.json({ error: "Your saved AI provider key could not be read. Save it again in Settings." }, { status: 500, headers: { "Cache-Control": "no-store" } }); }
 
   // Deliberately select only non-secret workspace metadata. Never query secrets,
   // token ciphertext, proxy/service keys, authorization headers or request bodies.
@@ -102,37 +95,11 @@ export async function POST(req) {
     JSON.stringify(context),
   ].join("\n");
 
-  let upstream;
   try {
-    upstream = await fetch(KILO_URL, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: KILO_MODEL,
-        messages: [{ role: "system", content: instructions }, ...messages],
-        max_tokens: 512,
-        reasoning: { effort: "minimal" },
-        stream: false,
-      }),
-      signal: AbortSignal.timeout(300_000),
-      cache: "no-store",
-    });
+    const answer = await callProvider({ provider:providerRow.provider, endpoint:providerRow.endpoint, model:providerRow.model, apiKey, messages:[{role:"system",content:instructions},...messages], maxTokens:512 });
+    return Response.json({ reply:answer }, { headers: { "Cache-Control": "no-store" } });
   } catch {
-    return Response.json({ error: "The helper could not connect. Please try again." }, { status: 502, headers: { "Cache-Control": "no-store" } });
-  }
-  if (!upstream.ok) {
-    // Log only the HTTP status; never log credentials, prompts, or provider response bodies.
-    console.error("Kilo helper upstream returned HTTP", upstream.status);
-    return Response.json({ error: "The helper could not answer right now. Please try again." }, { status: 502, headers: { "Cache-Control": "no-store" } });
-  }
-  let result;
-  try { result = await upstream.json(); } catch {
-    return Response.json({ error: "The helper returned an unreadable response." }, { status: 502, headers: { "Cache-Control": "no-store" } });
-  }
-  const answer = outputText(result);
-  if (!answer) {
-    console.error("Kilo helper upstream returned an empty assistant message.");
-    return Response.json({ error: "The helper returned an empty response. Please try again." }, { status: 502, headers: { "Cache-Control": "no-store" } });
-  }
-  return Response.json({ reply: answer.slice(0, 1800) }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ error:"The helper could not get a response from your AI provider. Check your provider settings and try again." }, { status:502, headers:{ "Cache-Control":"no-store" } });
+  } finally { apiKey=null; }
+
 }
