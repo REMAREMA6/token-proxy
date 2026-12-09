@@ -26,17 +26,14 @@ export async function POST(req, ctx) {
   if (!service.hosts.length) return Response.json({ error: "Add an allowed host before generating access." }, { status: 400 });
 
   const key = generateProxyKey();
+  await sql`
+    UPDATE service_keys SET revoked_at=now()
+    WHERE service_id=${id} AND revoked_at IS NULL
+  `;
   const [rotated] = await sql`
-    WITH revoked AS (
-      UPDATE service_keys SET revoked_at=now()
-      WHERE service_id=${id} AND revoked_at IS NULL
-      RETURNING service_id
-    ), inserted AS (
-      INSERT INTO service_keys(service_id,key_hash,key_prefix)
-      SELECT ${id}, ${hex(hashProxyKey(key))}::bytea, ${keyPrefix(key)}
-      RETURNING id
-    )
-    SELECT id FROM inserted
+    INSERT INTO service_keys(service_id,key_hash,key_prefix)
+    VALUES (${id}, ${hex(hashProxyKey(key))}::bytea, ${keyPrefix(key)})
+    RETURNING id
   `;
   if (!rotated) return Response.json({ error: "Could not generate service access." }, { status: 500 });
   const skill = buildServiceSkill({
