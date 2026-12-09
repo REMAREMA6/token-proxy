@@ -13,7 +13,7 @@ Add GitHub automation as the first service built on the existing token proxy.
 
 The token proxy is the shield around the real GitHub token. The owner creates the token and chooses its permissions. The proxy stores and uses that token; the AI agent does not receive it. GitHub itself enforces the permissions granted to the token.
 
-The agent sends requests through the existing MCP entry point, `proxy_request`. The server interprets each request as a command and runs the relevant GitHub CLI (`gh`) operation in a Docker execution environment. The command communicates with GitHub; Docker is only where the command runs.
+The agent sends requests through the existing MCP entry point, `proxy_request`. For GitHub automation, the request body contains the `gh` arguments; the server interprets those arguments and runs the corresponding GitHub CLI (`gh`) command in a Docker execution environment. The command communicates with GitHub; Docker is only where the command runs. The intended end-state architecture is that every proxy request uses this command-execution pattern, rather than retaining HTTP forwarding as a separate request-handling path.
 
 ## 2. Fixed decisions and scope
 
@@ -21,6 +21,8 @@ The agent sends requests through the existing MCP entry point, `proxy_request`. 
 - Keep `proxy_request` as the **sole MCP entry point**. Do not add another MCP tool.
 - The agent makes requests to the proxy. It does not receive a terminal or directly handle the real GitHub token.
 - The server runs the requested GitHub operation in the Docker environment.
+- For GitHub automation, the request body carries the `gh` arguments that the server executes.
+- The long-term architecture uses command execution for every proxy request; HTTP forwarding is not intended to remain a separate request-handling path in the final architecture.
 - The GitHub CLI (`gh`) is the command-line interface used for GitHub operations.
 - The GitHub token is made available to the `gh` process through `GH_TOKEN`.
 - The existing proxy key and proxy on/off switch remain as they are.
@@ -49,7 +51,7 @@ Not yet implemented for this plan:
 - A GitHub automation service page and its generated service-level `SKILL.md`.
 - End-to-end testing with a fresh agent using the generated skill.
 
-The existing generic HTTP proxy must continue to work. This plan adds the GitHub command workflow; it does not replace the proxy's existing API-forwarding behavior.
+The current application uses generic HTTP forwarding. That describes the starting point, not the intended end state. The architecture is to move requests to the command-execution pattern; HTTP forwarding must not remain as a separate request-handling path in the final architecture. GitHub is the first service being implemented in this plan. The transition must be handled as part of the implementation, without silently expanding the current service scope.
 
 ## 4. Build tracker
 
@@ -90,16 +92,20 @@ Progress is recorded here. Update the checkboxes and notes as work is completed.
    - The existing MCP entry point, `proxy_request`, is the sole agent-facing entry point and must remain so.
    - The current implementation of `proxy_request` handles HTTP proxy requests only. GitHub command execution does not exist yet.
    - The server-side command execution path must use the selected proxy's stored GitHub token; the agent must never receive that token or direct terminal access.
-   - The exact request contract for expressing a GitHub automation operation through `proxy_request` has not been specified. This plan does not prescribe or assume additional fields, a payload shape, or a change to the existing tool schema. That interface must be settled before implementation.
+   - Owner decision: for GitHub automation, the request body contains the `gh` arguments that the server executes.
+   - The precise body representation, validation rules and any necessary tool-schema adjustments are implementation details to work out while preserving the single `proxy_request` entry point. Do not invent additional MCP tools or unrelated interface changes.
 
 5. **Existing tests and project commands.**
    - `package.json` currently defines `dev`, `build`, `start` and `lint`; it has no dedicated unit-test script.
    - The repository has a Playwright UI test at `tests/e2e/ui.spec.js`, with `playwright.config.js`.
    - The database schema is in `scripts/schema.sql`; token encryption is implemented in `lib/crypto.js`; proxy-key hashing and comparison are in `lib/proxykey.js`.
 
-#### Owner input needed before implementation
+#### Owner decisions recorded
 
-The owner must define how a GitHub automation request is expressed through the existing `proxy_request` entry point. Do not invent this contract or change the existing tool schema until the owner specifies it. This is an unresolved interface detail, not a proposal or an approved implementation decision.
+- The request body for GitHub automation carries the `gh` arguments for the server to execute.
+- The intended end state is command execution for every proxy request; generic HTTP forwarding is not to remain as a separate path in the final architecture.
+
+The exact body representation and validation are implementation details, not outstanding owner decisions. Keep `proxy_request` as the sole MCP entry point.
 
 #### Files reviewed
 
@@ -126,7 +132,7 @@ The owner must define how a GitHub automation request is expressed through the e
 - [ ] Make the token available to the GitHub CLI process as `GH_TOKEN`.
 - [ ] Run GitHub CLI operations in the Docker execution environment.
 - [ ] Return the command result to the caller through the existing `proxy_request` response.
-- [ ] Verify that ordinary HTTP proxy requests still work.
+- [ ] Verify that GitHub automation requests are handled through command execution, not a separate HTTP-forwarding path.
 
 **Tests:**
 - [ ] List repositories using `gh`.
@@ -135,7 +141,7 @@ The owner must define how a GitHub automation request is expressed through the e
 - [ ] Confirm a token without the required GitHub permission cannot perform the corresponding operation.
 - [ ] Confirm the proxy's existing off switch prevents use of that proxy.
 
-**Acceptance:** The server can execute the initial GitHub CLI operations using the selected proxy, and results return through the existing MCP tool.
+**Acceptance:** The server can execute the initial GitHub CLI operations using the selected proxy, with `gh` arguments supplied in the request body and results returned through the existing MCP tool. The implementation follows the command-execution direction and does not preserve HTTP forwarding as a separate final request path.
 
 ### Step 2 — GitHub automation service and skill
 
@@ -178,7 +184,7 @@ The owner must define how a GitHub automation request is expressed through the e
 - Update this file as the source-of-truth tracker whenever progress changes.
 - Do not silently expand the scope to other services.
 - Do not add a second MCP tool; `proxy_request` remains the only entry point.
-- Preserve the existing generic proxy behavior.
+- Treat generic HTTP forwarding as current-state behavior, not a required final architecture. The intended end state is command execution for every proxy request.
 - Do not make unapproved architecture or interface decisions on the owner's behalf.
 - Ask the owner when a product or architecture decision is genuinely unresolved.
 
@@ -190,6 +196,4 @@ The owner must define how a GitHub automation request is expressed through the e
 
 **In progress:** None.
 
-**Next:** Obtain the owner's specification for how GitHub automation requests are expressed through `proxy_request`. Then proceed with Step 1.
-
-**Owner input needed:** Specify the request interface for GitHub automation. No particular payload shape or tool-schema change is assumed or pre-approved.
+**Next:** Read `AGENTS.md` and begin Step 1, implementing the owner-approved request-body approach and the command-execution architecture.
