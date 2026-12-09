@@ -211,3 +211,12 @@ td code{display:inline-block;min-width:11ch;overflow-wrap:anywhere}
 .home-more{text-align:right;margin-top:12px;font-size:13px;color:var(--muted)}
 .home-more a:hover{color:var(--ink)}
 @media(max-width:600px){.home-section-head{align-items:flex-start}.home-section-head .btn{padding:8px 13px}.home-service{padding:14px;gap:10px;flex-wrap:wrap}.home-service-main{flex-basis:calc(100% - 56px)}.home-service .pill{margin-left:52px}.home-service-arrow{margin-left:auto}}
+
+
+.how-card{margin-top:18px}
+.how-card .card-body>p{color:var(--muted);font-size:14px;margin:0 0 14px}
+.how-card .card-body>p:last-child{margin-bottom:0}
+.how-part{padding:0 0 16px;margin:0 0 16px;border-bottom:1px solid var(--line)}
+.how-part:last-child{padding:0;margin:0;border:0}
+.how-part strong{font-size:14px}
+.how-part p{color:var(--muted);font-size:14px;margin-top:5px}
