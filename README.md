@@ -103,7 +103,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`.
+The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`. The Render Docker container applies the idempotent per-user AI provider migration (`003_user_ai_providers.sql`) at startup before Next.js starts.
 
 ## Tests
 
@@ -113,7 +113,7 @@ Use synthetic credentials and an isolated test database. Never run destructive t
 
 ## Deploy
 
-The app is hosted on Render as a Docker web service. Push to `main` to trigger the configured deployment. Configure `DATABASE_URL`, `MASTER_KEY` and `SESSION_SECRET` in the Render service environment. Users configure their own AI provider credentials inside the app.
+The app is hosted on Render as a Docker web service. Push to `main` to trigger the configured deployment. Configure `DATABASE_URL`, `MASTER_KEY` and `SESSION_SECRET` in the Render service environment. The container applies migration 003 before serving requests. Users configure their own AI provider credentials inside the app.
 
 ## Legacy route
 
