@@ -72,12 +72,14 @@ test("five tokens can be added with only a name and value",async({page},testInfo
   const body=await response.json();
   expect(body.id).toBeTruthy();
   expect(body.name).toBe(name);
+  expect(body).not.toHaveProperty("host");
   expect(body).not.toHaveProperty("key");
   expect(body).not.toHaveProperty("skill");
  }
  const withHost=await page.request.post("/api/proxies",{data:{name:"Host must not be accepted",value:"synthetic-token",host:"example.com"}});
  expect(withHost.status()).toBe(400);
  await page.goto("/");
+ await expect(page.getByText("No service host assigned yet",{exact:true})).toHaveCount(5);
  for(const name of names){
   await expect(page.getByText(name,{exact:true})).toBeVisible();
   await expect(page.getByRole("switch",{name:`${name} access`})).toHaveAttribute("aria-checked","true");
