@@ -39,10 +39,10 @@ test("login and signup interface renders and validates",async({page},testInfo)=>
 });
 test("token setup renders inside the responsive workspace shell",async({page},testInfo)=>{
  await page.goto("/new");
- await expect(page.getByRole("heading",{name:"Add an upstream token"})).toBeVisible();
- await expect(page.getByLabel("Connection name")).toBeVisible();
- await expect(page.getByLabel("Upstream API host")).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Add an API token"})).toBeVisible();
+ await expect(page.getByLabel("Token name")).toBeVisible();
  await expect(page.getByLabel("API token")).toHaveAttribute("type","password");
+ await expect(page.getByLabel("Upstream API host")).toHaveCount(0);
  await expect(page.getByText(/encrypted on the server/i)).toBeVisible();
  const formValid=await page.locator("form").evaluate(form=>form.checkValidity());
  expect(formValid).toBe(false);
@@ -57,8 +57,31 @@ test("token setup renders inside the responsive workspace shell",async({page},te
  await captureAndValidate(page,"new-proxy-"+testInfo.project.name);
 });
 test("proxy creation API does not accept an unauthenticated request",async({request})=>{
- const response=await request.post("/api/proxies",{data:{name:"CI dummy",value:"never-a-real-token",host:"example.com"}});
+ const response=await request.post("/api/proxies",{data:{name:"CI dummy",value:"never-a-real-token"}});
  expect(response.status()).toBe(401);
+});
+
+test("five tokens can be added with only a name and value",async({page},testInfo)=>{
+ await addFixtureSession(page);
+ const names=[];
+ for(let i=1;i<=5;i++){
+  const name=`Token ${testInfo.project.name} ${i}`;
+  names.push(name);
+  const response=await page.request.post("/api/proxies",{data:{name,value:`synthetic-token-${testInfo.project.name}-${i}`}});
+  expect(response.status()).toBe(200);
+  const body=await response.json();
+  expect(body.id).toBeTruthy();
+  expect(body.name).toBe(name);
+  expect(body).not.toHaveProperty("key");
+  expect(body).not.toHaveProperty("skill");
+ }
+ const withHost=await page.request.post("/api/proxies",{data:{name:"Host must not be accepted",value:"synthetic-token",host:"example.com"}});
+ expect(withHost.status()).toBe(400);
+ await page.goto("/");
+ for(const name of names){
+  await expect(page.getByText(name,{exact:true})).toBeVisible();
+  await expect(page.getByRole("switch",{name:`${name} access`})).toHaveAttribute("aria-checked","true");
+ }
 });
 
 test("unauthenticated visitors are sent to authentication",async({page})=>{
