@@ -101,3 +101,15 @@ for(const [url,heading] of [["/activity","Activity"],["/how",/how it works/i]]){
   await captureAndValidate(page,url.slice(1)+"-"+testInfo.project.name);
  });
 }
+
+test("GitHub automation service renders the proxy selector",async({page},testInfo)=>{
+ await addFixtureSession(page);
+ await page.goto("/github");
+ await expect(page.getByRole("heading",{name:/github automation/i})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Select a GitHub proxy"})).toBeVisible();
+ await expect(page.getByLabel("GitHub connection")).toBeVisible();
+ await expect(page.getByRole("option",{name:/GitHub production.*On/})).toBeAttached();
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
+ expect(overflow).toBe(false);
+ await captureAndValidate(page,"github-automation-"+testInfo.project.name);
+});
