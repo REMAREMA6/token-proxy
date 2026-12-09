@@ -1,6 +1,6 @@
 # Services plan: tokens, proxies, and user-made services
 
-Status: IMPLEMENTATION IN PROGRESS. Job A is merged; Job B is now in progress.
+Status: IMPLEMENTATION IN PROGRESS. Jobs A and B are merged; Job C is now in progress.
 Written from conversations with the owner (Victor). Read `AGENTS.md` first. Its rules (never delete real user data, never log secrets) apply to everything below.
 
 ## 1. The model in plain words
@@ -108,7 +108,7 @@ None blocking. The exact address shape for services with more than one allowed h
 
 ## 7. Tracker (the AI doing the work updates this as it works)
 
-Active implementation branch: `work/token-flow` (branched from merged Job A commit `3becc996ad55679c397c4489ba65137735a70969`).
+Active implementation branch: `work/service-request-route` (branched from `main` after Job B merge `4a38e2843cd13da47b0b682aeb1f8d8d66a32b29`).
 Last updated: 2026-12-09
 
 ### How to keep this tracker
@@ -123,8 +123,8 @@ Last updated: 2026-12-09
 |---|---|---|---|
 | TS-01 | Owner approves this plan | Done | Owner approved implementation in the conversation. |
 | TS-02 | A: Data model (services, allowed hosts, service keys) and safe migration | Done | Merged in PR #8 as `3becc996`. Latest CI run #136 passed both migration/legacy-route verification and lint/build/browser verification on `44ce7cfa`. Disposable PostgreSQL 16 evidence and preservation checks: `tests/evidence/job-a.md`. |
-| TS-03 | B: Add token with name and value only | Done | PR #9 branch `work/token-flow`; CI run #144 passed on `d547a0c`. `/new` submits only name/value; API creates hostless proxies, rejects other fields, encrypts the token, and returns no key or SKILL.md. Browser acceptance test creates five tokens through the UI and confirms all five appear with active on/off switches. |
-| TS-04 | C: Service request route, host lock, service keys, MCP updated | Not started | |
+| TS-03 | B: Add token with name and value only | Done | Merged PR #9 into `main` as `4a38e284`. CI run #144 passed on `d547a0c`; CI run #145 also passed. `/new` submits only name/value; API creates hostless proxies, rejects other fields, encrypts the token, and returns no key or SKILL.md. Browser acceptance test creates five tokens through the UI and confirms all five appear with active on/off switches. |
+| TS-04 | C: Service request route, host lock, service keys, MCP updated | In progress | Implemented `/s/<service_id>/<host>/...`; host is selected only from `service_hosts`; MCP `proxy_request` now takes service ID/key and host. CI run #154 passed on `312e55d`: lint, production build, browser tests, migration/legacy route, host allowlist isolation, forwarded-host spoofing, redirect blocking, shared-proxy host separation, and independent key revocation. Follow-up hardening now caps streamed request and response bodies at 10 MiB, keeps the 30-second timeout active while reading the upstream body, and updates `last_used_at` only for the key that authenticated. Those follow-up commits still need CI verification. |
 | TS-05 | D: Direct service create, edit, generate (new key, old revoked), delete | Not started | |
 | TS-06 | E: Automation service and built-in GitHub automation | Not started | |
 | TS-07 | F: AI helper (icon and chat panel, suggestions only) | Not started | |
@@ -134,7 +134,10 @@ Last updated: 2026-12-09
 ### Running log
 - 2026-12-09: Job A merged to `main` through PR #8 (`3becc996`). Started Job B on `work/token-flow`, branched from the merged Job A commit. No Job C work has started.
 - 2026-12-09: Job B implementation completed on `work/token-flow`; CI run #144 passed lint, production build, migration/legacy-route verification, and browser acceptance coverage for five name/value-only token creations. No service route or Job C work was included.
+- 2026-12-09: Job B merged into `main` through PR #9 as `4a38e284`. Started Job C on `work/service-request-route`, branched from the merged `main`. Job C implementation and tests are not yet complete.
 - 2026-12-09: Owner approved implementation. Started job A on `work/services-data-model`; added `services`, `service_hosts`, `service_keys`, nullable `proxies.host`, and nullable `request_logs.service_id` to the fresh schema, plus an additive legacy-host backfill migration. Runtime/database verification is still pending.
 - 2026-12-09: Actions run #125 passed the isolated migration, second-run snapshot, rename/delete rerun, hostless proxy insertion, and legacy `/p/` request. The strengthened legacy-row comparison initially included the newly-added `request_logs.service_id` column and failed for that expected schema difference; adjusted it to compare every original column only. Rerun pending.
 - 2026-12-09: Rewritten: tokens need only name and value; services are user-made and separate from proxies; host locked to the service.
 - 2026-12-09: Rewritten again: SKILL.md has three parts (access part never editable); generated file never stored, typed parts saved; allowed hosts list, editable; keys belong to the service and generating a new file revokes that service's old key; no user-saved templates; GitHub automation is built-in and fixed; AI helper is an icon with a chat panel.
+
+- 2026-12-09: Job C route and MCP implementation passed CI run #154 on `312e55d` (both workflow jobs successful). Final code review found response bodies were unbounded, the upstream timeout ended before the response body was read, and every service key was marked used on each request. Added bounded streaming request/response reads, kept the timeout through body consumption, and updated only the authenticating key. Follow-up CI is pending on `028a96f`.

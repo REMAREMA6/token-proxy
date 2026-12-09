@@ -134,3 +134,22 @@ console.log("PASS: database accepted a new proxy with no host and did not create
 const logCount=rows(`SELECT count(*)::int AS n FROM request_logs WHERE proxy_id='${fixtureProxyId}'`)[0].n;
 writeFileSync("/tmp/token-proxy-route-fixture.json",JSON.stringify({proxyId:fixtureProxyId,proxyKey:routeKey,token:routeToken,logCount}),{mode:0o600});
 console.log("ROUTE_FIXTURE_READY: legacy proxy route can now be exercised against the migrated test database.");
+
+
+// Job C fixtures: two independently keyed services share one proxy but have
+// different hosts. All values are CI-only and the DB is the isolated local CI DB.
+const serviceA = rows(`SELECT id FROM services WHERE proxy_id='${fixtureProxyId}' ORDER BY created_at LIMIT 1`)[0]?.id;
+assert.ok(serviceA, "migrated service fixture is required");
+run(`INSERT INTO service_hosts(service_id,host) VALUES ('${serviceA}','httpbin.org') ON CONFLICT DO NOTHING`);
+const serviceB = "00000000-0000-4000-8000-000000000201";
+run(`INSERT INTO services(id,user_id,name,type,proxy_id) VALUES ('${serviceB}','00000000-0000-4000-8000-000000000001','Second host service','direct','${fixtureProxyId}')`);
+run(`INSERT INTO service_hosts(service_id,host) VALUES ('${serviceB}','example.com')`);
+const serviceKeyA = generateProxyKey();
+const serviceKeyB = generateProxyKey();
+run(`INSERT INTO service_keys(service_id,key_hash,key_prefix) VALUES
+ ('${serviceA}',decode('${hashProxyKey(serviceKeyA).toString("hex")}','hex'),'${serviceKeyA.slice(0,12)}'),
+ ('${serviceB}',decode('${hashProxyKey(serviceKeyB).toString("hex")}','hex'),'${serviceKeyB.slice(0,12)}')`);
+writeFileSync("/tmp/token-proxy-service-route-fixture.json",JSON.stringify({
+ serviceA,serviceB,serviceKeyA,serviceKeyB,proxyId:fixtureProxyId
+}),{mode:0o600});
+console.log("SERVICE_ROUTE_FIXTURE_READY: two services share one proxy and have distinct host allowlists and keys.");
