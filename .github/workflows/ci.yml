@@ -73,6 +73,7 @@ jobs:
       TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       SESSION_SECRET: ci-only-not-a-real-secret
+      KILOGATE: ${{ secrets.KILOGATE }}
       CI: true
     steps:
       - name: Checkout
@@ -127,6 +128,11 @@ jobs:
             echo "GitHub automation acceptance test failed; server log follows:"
             cat /tmp/token-proxy-next.log
             cat /tmp/token-proxy-mock-github.log
+            exit 1
+          fi
+          if ! node scripts/test-helper-live.mjs; then
+            echo "Live AI helper route test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
             exit 1
           fi
 
