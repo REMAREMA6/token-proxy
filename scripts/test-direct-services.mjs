@@ -30,7 +30,7 @@ const created = await request("/api/services", {
     extra_info: "CI fixture only.",
   }),
 });
-assert.equal(created.status, 201, await created.text());
+assert.equal(created.status, 201, await created.clone().text());
 const createdBody = await created.json();
 const serviceId = createdBody.service.id;
 assert.deepEqual(createdBody.service.hosts, ["api.github.com"]);
@@ -69,11 +69,11 @@ const edited = await request(`/api/services/${serviceId}`, {
     extra_info: "Updated details.",
   }),
 });
-assert.equal(edited.status, 200, await edited.text());
+assert.equal(edited.status, 200, await edited.clone().text());
 const oldHost = await request(`/s/${serviceId}/api.github.com/user`, { headers: { authorization: `Bearer ${secondKey}` } });
 assert.equal(oldHost.status, 403);
 const newHost = await request(`/s/${serviceId}/example.com/`, { headers: { authorization: `Bearer ${secondKey}` } });
-assert.equal(newHost.status, 200, await newHost.text());
+assert.equal(newHost.status, 200, await newHost.clone().text());
 console.log("PASS: editing the allowlist blocked the old host and enabled the new host.");
 
 const listing = await request("/api/services");
