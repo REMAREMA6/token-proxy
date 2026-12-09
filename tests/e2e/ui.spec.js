@@ -102,7 +102,7 @@ for(const [url,heading] of [["/activity","Activity"],["/how",/how it works/i]]){
  });
 }
 
-test("GitHub automation service renders the proxy selector",async({page},testInfo)=>{
+test("GitHub automation generates and downloads a proxy-bound skill",async({page},testInfo)=>{
  await addFixtureSession(page);
  await page.goto("/github");
  await expect(page.getByRole("heading",{name:/github automation/i})).toBeVisible();
@@ -112,4 +112,19 @@ test("GitHub automation service renders the proxy selector",async({page},testInf
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
  expect(overflow).toBe(false);
  await captureAndValidate(page,"github-automation-"+testInfo.project.name);
+ await page.getByRole("button",{name:"Generate SKILL.md"}).click();
+ await expect(page.getByRole("heading",{name:"Skill ready for GitHub production"})).toBeVisible();
+ const downloadPromise=page.waitForEvent("download");
+ await page.getByRole("button",{name:"Download SKILL.md"}).click();
+ const download=await downloadPromise;
+ expect(download.suggestedFilename()).toBe("github-automation-SKILL.md");
+ const downloaded=fs.readFileSync(await download.path(),"utf8");
+ expect(downloaded).toContain("https://token-proxy-wb30.onrender.com/api/mcp");
+ expect(downloaded).toContain("proxy-");
+ expect(downloaded).toContain("Repository operations");
+ expect(downloaded).toContain("Pull request operations");
+ expect(downloaded).toContain("GitHub Actions operations");
+ expect(downloaded).toContain("Codespaces operations");
+ expect(downloaded).toContain("body is an array of literal gh arguments");
+ expect(downloaded).toMatch(/px_live_[A-Za-z0-9_-]+/);
 });
