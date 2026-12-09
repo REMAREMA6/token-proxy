@@ -1,74 +1,103 @@
-# Three services plan: reconcile the product to what the owner wants
+# Services plan: tokens, proxies, and user-made services
 
-Status: PLAN. Nothing in this file is built yet. Written 2026-12-09 from a conversation with the owner (Victor).
-Read `AGENTS.md` first. Its rules (never delete real user data, never log secrets) apply to everything below.
+Status: PLAN (rewritten 2026-12-09 after the owner corrected the first version). Nothing in this file is built yet.
+Written from conversations with the owner (Victor). Read `AGENTS.md` first. Its rules (never delete real user data, never log secrets) apply to everything below.
 
-## 1. What the owner wants (plain words)
+## 1. The model in plain words
 
-The **proxy** is the core. It holds the user's tokens and hides them. The proxy does not limit anything and adds no security of its own. Limits belong in the token itself (the user scopes the token when they create it).
+**Token and proxy.**
+- A user adds a token with only a **name** and a **value**. No host. A user can add many tokens.
+- Adding a token creates a **proxy**: the hidden token plus its proxy key (shown once, can be regenerated, can be switched off).
+- The proxy does not limit anything and adds no security rules of its own about what the token can do. Limits belong in the token (the user scopes it when they create it).
 
-Under the proxy there are **three services**:
+**Service.**
+- A service is **separate from a proxy**. The user creates it, and it stays until the user deletes it.
+- To create one the user gives it: a **name**, a **host**, and the **proxy** it should use (plus any other detail that type of service needs). Host is asked here, not when the token is added.
+- Two types:
+  - **Direct service.** Generates a `SKILL.md` that tells an agent how to reach the proxy for that host. Access only.
+  - **Automation service.** Generates a `SKILL.md` that tells an agent how to do specific jobs through the proxy for that host.
+- One proxy can back many services (for example a direct and an automation service) with no conflict.
+- Generating a new `SKILL.md` for an automation service **replaces that service's old `SKILL.md`**. It never changes the proxy or its key.
 
-1. **Direct service.** Helps the user get a `SKILL.md` that tells an agent how to reach the proxy. Access only.
-2. **Automation service.** Helps an agent do a specific job through the proxy. It is a *category*. It has a menu of automations inside it. The user opens Automation, then picks one, for example **GitHub automation**. The GitHub automation is the first one, not the only one. Its `SKILL.md` explains everything the GitHub token can do and how to do it through the proxy. The agent tests what works; if something fails, the token's scope does not allow it.
-3. **AI helper.** Gives suggestions only. It sees the user's context and guides them ("name your proxy this", "click here, then here"). It does not set up anything itself.
+**Templates.**
+- Services are created from templates. Built-in first: **GitHub automation**.
+- Users can also make and save **their own templates**.
+
+**AI helper.** Suggests only (names, next click, template ideas). It looks at the user's context. It never creates, edits or deletes anything and never sees tokens or proxy keys.
+
+**Host is locked to the service, not the proxy.**
+- Each service has its own address. An agent using that service can only reach that service's host. Nothing the agent sends can change it.
+- The same proxy used through a different service reaches that other service's host, and only that one.
+
+**Out of scope for now.** Codespaces and terminal commands (the server rebuilds a request as a command, for example `gh` in Docker) will come later as another type of service. See `docker-relay-migration.md`. This plan builds only the GitHub automation service: an agent can reach everything GitHub allows through the proxy.
 
 ## 2. What exists today (checked 2026-12-09)
 
-| Wanted | In the repo today |
-|---|---|
-| Proxy (hides token, key, on/off, logs) | Yes. Working. |
-| Direct service | Partly. `lib/skill.js` builds one generic access `SKILL.md`, and `/new` downloads it. But it is not presented as a "service". There is no Direct service page or name. |
-| Automation service | No. No category, no menu, no GitHub automation `SKILL.md`. |
-| AI helper | No. |
-| Picking a service in the UI | No. Home shows one list of proxies and `/new` is one form. |
-
-So only the proxy exists, plus the access file that will become the Direct service.
+- A proxy row holds `name`, `host`, on/off, one encrypted token and keys (`scripts/schema.sql`).
+- The agent address is `/p/<proxy_id>/...` and `app/p/[id]/[[...rest]]/route.js` forwards to `https://<proxy.host>/...`. So the host is locked **to the proxy** today. This must move to the service.
+- `/new` asks for name, host and token together and downloads one generic `SKILL.md` (`lib/skill.js`).
+- The MCP tool `proxy_request` takes `proxy_id`, `proxy_key`, `method`, `path` (`app/api/mcp/route.js`).
+- There are no services, no templates, no automation, no AI helper.
 
 ## 3. Rules for the work
 
-- The proxy stays as it is. **Do not add limits or checks to it.** If something must be restricted, the answer is "scope the token".
-- Automation `SKILL.md` files are written so the agent **tests** each action and reports what the token allows.
-- The AI helper never creates, edits or deletes anything. Suggestions only.
-- Every `SKILL.md` that mentions the key keeps the rule: never print or repeat the proxy key.
+- Never delete or break real user data. Existing proxies and the `SKILL.md` files already handed to agents must keep working (see migration, workstream A).
+- The proxy forwards what the token allows. **Do not add permission rules to it.** If something must be limited, the user scopes the token.
+- The host lock lives on the service address. A request through a service must go only to that service's host. Keep the existing safe-path checks (no `..`, no full URLs, no redirects followed, token scrubbed from replies, size, timeout and rate limits).
+- Automation `SKILL.md` files tell the agent to **test** each action and report what the token allows. A 403 or 404 means the token's scope does not allow it, not that the proxy blocked it.
+- The AI helper never writes data and never sees tokens or proxy keys.
+- Every generated `SKILL.md` keeps the rules: never print or repeat the key, never ask for the real token.
 
 ## 4. Workstreams (each is a separate job for a separate agent)
 
-The coordinator (Claude in this chat) splits, hands out, and checks. The coordinator does not build.
+The coordinator (Claude in this chat) splits the work, hands it out, and checks each handoff. The coordinator does not build. Do jobs in the order in section 5.
 
-**A. Shape the home screen and navigation.** One place where the user chooses: Direct, Automation, or AI helper. Inside Automation, a list of automations, with GitHub first. No behaviour change to existing proxies.
-Done when: the user can reach all three from the UI, and Automation shows a list with one entry, GitHub.
+**A. Data model and migration.**
+Add a `services` table: id, user, name, type (direct or automation), host, proxy_id, template_id (optional), created_at. Make `proxies.host` no longer required for new proxies. Add a `templates` table (built-in and user-made). Add a `service_id` column (nullable) to `request_logs` so activity shows per service as well as per proxy.
+Migration: for every existing proxy that has a host, create one direct service with that name and host. Do not delete or rewrite existing rows. Keep the old `/p/<proxy_id>/...` route working so `SKILL.md` files already given to agents do not break (it keeps using the old stored host).
+Done when: a copy of the database migrates with zero rows lost, old `/p/...` requests still work, and new proxies can be created without a host.
 
-**B. Direct service.** Give the existing access `SKILL.md` flow a proper home and name. Reuse `lib/skill.js`. No new logic needed beyond the page.
-Done when: a user who picks Direct gets the same file as today, under the Direct name.
+**B. Token flow.**
+Change `/new` and `POST /api/proxies` so adding a token takes only name and value. The proxy key is shown once as today. The `SKILL.md` download moves out of this screen (it belongs to services).
+Done when: a user can add five tokens with only name and value and see five proxies, each with an on/off switch and key regeneration.
 
-**C. Automation service: structure.** Decide how an automation is stored and listed so more can be added later (for example a folder or list of automation definitions, each with a name, the host it needs, and its `SKILL.md` text). Keep it simple. GitHub is entry one.
-Done when: adding a second automation means adding one entry, not changing the page.
+**C. Service request route (the host lock).**
+New route, for example `/s/<service_id>/...`. It checks the proxy key of the service's proxy, the proxy's on/off switch, rate limits, and then forwards only to the service's own host with the proxy's real token. Same safety checks as today's route. Update the MCP tool to take a service id for service requests.
+Done when: a test shows a request through service X cannot reach service Y's host or any host in the path or headers, and the same proxy works through two different services at two different hosts.
 
-**D. GitHub automation `SKILL.md`.** Written for an agent. Lists what a GitHub token can do (repos, issues, pull requests, Actions, Codespaces, and so on), each shown through the proxy path, plus a "test first" section: how to try an action, how to read 401/403/404, and to tell the user which scope is missing instead of retrying.
-Done when: an agent holding only this file and a proxy key can list repos and attempt one write action through the proxy, and reports clearly when the token lacks scope.
+**D. Direct service: create and manage.**
+A "Create direct service" screen: name, host, pick a proxy. Lists the user's services. Generate or regenerate the access `SKILL.md` (adapt `lib/skill.js` so it points at the service address). Delete a service (the proxy is untouched).
+Done when: a user creates, regenerates and deletes a direct service and the proxy keeps working throughout.
 
-**E. AI helper.** Suggestion panel only. Decide what context it can see (proxy names, hosts, on/off, recent activity) and what it may say. It must never see real tokens or proxy keys.
-Done when: it can suggest a proxy name and explain the next click, and has no way to change data.
+**E. Automation service and templates.**
+"Create automation service": pick a template, name, host (prefilled by the template), pick a proxy. Generating the `SKILL.md` replaces the old one for that service. Users can save their own templates. Built-in template one: **GitHub automation**. Its `SKILL.md` explains everything a GitHub token can do (repos, issues, pull requests, Actions, Codespaces management through the API, and so on), each shown through the service address, plus a "test first" section: how to try an action, how to read 401, 403 and 404, and to tell the user which scope is missing instead of retrying.
+Done when: an agent holding only the generated GitHub file and the proxy key can list repos and attempt one write action through the service, reports clearly when the token lacks scope, and regenerating the file replaces the old one without touching the proxy.
 
-**F. Tests and docs.** Update the e2e test for the new navigation. Update `README.md` and the `/how` page to describe the three services in the owner's words.
+**F. AI helper.**
+A suggestion panel. It can see proxy names, service names, hosts, on/off status and recent activity. It can suggest names, templates and the next click. It cannot see tokens or keys and has no write access of any kind.
+Done when: it suggests a name and explains the next step, and a review of its code shows no way to change data.
+
+**G. Navigation, tests and docs.**
+Home shows proxies, services and the AI helper in a clear layout. Update the e2e tests. Update `README.md` and the `/how` page in the owner's words.
+Done when: tests pass and the docs describe tokens, proxies, services, templates and the host lock correctly.
 
 ## 5. Order
 
-1. Owner approves this plan (and answers the open questions below).
-2. Start **C** and **D** together (they do not touch each other). **B** can run alongside.
-3. **A** after C is decided, so the menu matches the structure.
-4. **E** last. It is the least certain.
-5. **F** at the end.
+1. Owner approves this rewritten plan (open questions below can be settled as we go).
+2. **A** first (everything depends on it).
+3. **B** and **C** next. They can run side by side after A.
+4. **D** after C. **E** after D.
+5. **F** after E, when there are real services for it to look at.
+6. **G** last.
 
-The coordinator checks each handoff against the "Done when" line before the next one starts.
+The coordinator checks each job against its "Done when" line before the next job starts. Use a separate database (a Neon branch) for any destructive test. Never touch the production data.
 
 ## 6. Open questions for the owner
 
-1. For Direct and Automation, does the user still add a token and get a proxy first, then pick a service? Or pick the service first, and the token step happens inside it?
-2. Should the GitHub automation `SKILL.md` list everything the GitHub token can do, or the most useful groups first (repos, pull requests, Actions, Codespaces) and the rest later?
-3. Should the AI helper be a panel on every page, or its own page?
-4. Does the existing Codespaces relay plan (`docker-relay-migration.md`) become another automation under the Automation service, after GitHub?
+1. Should an agent hold one key per proxy (as now, shared by all services on that proxy) or a separate key per service? One key per proxy is simpler and matches what you described. A key per service lets you switch off one service without touching the others.
+2. Can a user edit a service's host after creating it, or must they delete and recreate it?
+3. What can a user template contain: only the `SKILL.md` text and a default host, or more?
+4. Should the AI helper be a panel on every page or its own page?
 
 ## 7. Tracker (the AI doing the work updates this as it works)
 
@@ -85,14 +114,16 @@ Last updated: 2026-12-09
 
 | ID | Job | Status | Evidence / notes |
 |---|---|---|---|
-| TS-01 | Owner answers the four open questions (section 6) | Not started | Waiting on the owner |
-| TS-02 | A: Home screen and navigation for the three services | Not started | |
-| TS-03 | B: Direct service page (reuse `lib/skill.js`) | Not started | |
-| TS-04 | C: Automation service structure (list of automations, GitHub first) | Not started | |
-| TS-05 | D: GitHub automation `SKILL.md` (test-first, scope-aware) | Not started | |
-| TS-06 | E: AI helper (suggestions only, no write access) | Not started | |
-| TS-07 | F: Tests, `README.md` and `/how` page updated | Not started | |
-| TS-08 | Final check: each job meets its "Done when" line | Not started | Coordinator signs off |
+| TS-01 | Owner reviews the rewritten plan and answers the open questions (section 6) | Not started | Waiting on the owner |
+| TS-02 | A: Data model (services, templates) and safe migration of existing proxies | Not started | |
+| TS-03 | B: Add token with name and value only | Not started | |
+| TS-04 | C: Service request route, host locked to the service, MCP updated | Not started | |
+| TS-05 | D: Direct service create, regenerate, delete | Not started | |
+| TS-06 | E: Automation service, templates, built-in GitHub automation `SKILL.md` | Not started | |
+| TS-07 | F: AI helper (suggestions only) | Not started | |
+| TS-08 | G: Navigation, tests, `README.md` and `/how` page | Not started | |
+| TS-09 | Final check: each job meets its "Done when" line | Not started | Coordinator signs off |
 
 ### Running log
-- 2026-12-09: Plan written. Repo checked: only the proxy exists, plus the generic access `SKILL.md` (`lib/skill.js`) that becomes the Direct service. No Automation service, no AI helper, no service menu.
+- 2026-12-09: First plan written, then found wrong in several places (it treated the three services as menu sections and kept host on the proxy).
+- 2026-12-09: Plan rewritten from the owner's corrections: tokens need only name and value; services are user-made and separate from proxies; host is locked to the service; templates are built-in and user-made; Codespaces is a later service type.
