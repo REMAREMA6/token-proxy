@@ -88,11 +88,11 @@ Other protections include owner-scoped management routes, host allowlisting, no 
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | Neon Postgres connection string |
-| `MASTER_KEY` | 32 random bytes, base64; wraps the per-token encryption keys |
+| `MASTER_KEY` | 32 random bytes, base64; wraps per-token and per-user AI provider encryption keys |
 | `SESSION_SECRET` | Signs the httpOnly session cookie |
 
 
-Set production values in the hosting provider's environment settings. A GitHub Actions secret is available to workflows only; it does not automatically configure the Render service. Never commit or log secret values.
+Set production values in the hosting provider's environment settings. Never commit or log secret values.
 
 ## Develop
 
