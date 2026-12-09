@@ -35,6 +35,9 @@ const firstResponse=await request("/api/services/"+service.id+"/generate",{metho
 assert.equal(firstResponse.status,200);
 assert.match(firstResponse.headers.get("content-disposition"),/github-automation-SKILL\.md/i);
 const firstFile=await firstResponse.text();
+const idMatch=firstFile.match(/Service ID: \x60([0-9a-f-]{36})\x60/);
+const generatedServiceId=idMatch&&idMatch[1];
+assert.equal(generatedServiceId,service.id);
 const keyMatch=firstFile.match(/Service key: \x60(px_live_[A-Za-z0-9_-]+)\x60/);
 const firstKey=keyMatch&&keyMatch[1];
 assert.ok(firstKey);
