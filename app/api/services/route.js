@@ -52,20 +52,17 @@ export async function POST(req) {
   if (!name || /[\r\n]/.test(name)) return Response.json({ error: "Enter a single-line service name." }, { status: 400 });
   if (!hosts) return Response.json({ error: "Add between 1 and 20 valid hostnames." }, { status: 400 });
   const [created] = await sql`
-    WITH owned_proxy AS (
-      SELECT id FROM proxies WHERE id = ${proxyId} AND user_id = ${uid}
-    ), new_service AS (
-      INSERT INTO services (user_id, name, type, proxy_id, user_instructions, extra_info)
-      SELECT ${uid}, ${name}, 'direct', id, ${instructions}, ${extra} FROM owned_proxy
-      RETURNING id, name, proxy_id
-    ), new_hosts AS (
-      INSERT INTO service_hosts (service_id, host)
-      SELECT new_service.id, allowed.host FROM new_service CROSS JOIN unnest(${hosts}::text[]) AS allowed(host)
-      RETURNING service_id
-    )
-    SELECT new_service.id, new_service.name, new_service.proxy_id
-    FROM new_service
+    INSERT INTO services (user_id, name, type, proxy_id, user_instructions, extra_info)
+    SELECT ${uid}, ${name}, 'direct', id, ${instructions}, ${extra}
+    FROM proxies WHERE id = ${proxyId} AND user_id = ${uid}
+    RETURNING id, name, proxy_id
   `;
+  if (created) {
+    await sql`
+      INSERT INTO service_hosts (service_id, host)
+      SELECT ${created.id}, allowed.host FROM unnest(${hosts}::text[]) AS allowed(host)
+    `;
+  }
   if (!created) return Response.json({ error: "Selected proxy was not found." }, { status: 404 });
   return Response.json({ service: { ...created, hosts } }, { status: 201 });
 }
