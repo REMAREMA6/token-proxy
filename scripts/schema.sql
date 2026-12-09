@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS services (
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   type TEXT NOT NULL CHECK (type IN ('direct', 'automation')),
+  automation_template TEXT NOT NULL DEFAULT 'custom' CHECK (automation_template IN ('custom', 'github')),
   proxy_id UUID NOT NULL REFERENCES proxies(id) ON DELETE CASCADE,
   user_instructions TEXT,
   extra_info TEXT,
