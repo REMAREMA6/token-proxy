@@ -58,7 +58,7 @@ export async function PATCH(req, ctx) {
   await sql`DELETE FROM service_hosts WHERE service_id=${id} AND host <> ALL(${hosts}::text[])`;
   await sql`
     INSERT INTO service_hosts(service_id,host)
-    SELECT ${id}, host FROM unnest(${hosts}::text[]) AS host
+    SELECT ${id}, allowed.host FROM unnest(${hosts}::text[]) AS allowed(host)
     ON CONFLICT (service_id,host) DO NOTHING
   `;
   return Response.json({ service: { ...updated, hosts } });
