@@ -114,18 +114,25 @@ export async function POST(req) {
         reasoning: { effort: "minimal" },
         stream: false,
       }),
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(90_000),
       cache: "no-store",
     });
   } catch {
     return Response.json({ error: "The helper could not connect. Please try again." }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
-  if (!upstream.ok) return Response.json({ error: "The helper could not answer right now. Please try again." }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  if (!upstream.ok) {
+    // Log only the HTTP status; never log credentials, prompts, or provider response bodies.
+    console.error("Kilo helper upstream returned HTTP", upstream.status);
+    return Response.json({ error: "The helper could not answer right now. Please try again." }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
   let result;
   try { result = await upstream.json(); } catch {
     return Response.json({ error: "The helper returned an unreadable response." }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
   const answer = outputText(result);
-  if (!answer) return Response.json({ error: "The helper returned an empty response. Please try again." }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  if (!answer) {
+    console.error("Kilo helper upstream returned an empty assistant message.");
+    return Response.json({ error: "The helper returned an empty response. Please try again." }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
   return Response.json({ reply: answer.slice(0, 1800) }, { headers: { "Cache-Control": "no-store" } });
 }
