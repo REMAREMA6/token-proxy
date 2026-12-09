@@ -64,10 +64,16 @@ test("proxy creation API does not accept an unauthenticated request",async({requ
 test("five tokens can be added with only a name and value",async({page},testInfo)=>{
  await addFixtureSession(page);
  const names=[];
+ await page.goto("/new");
  for(let i=1;i<=5;i++){
   const name=`Token ${testInfo.project.name} ${i}`;
   names.push(name);
-  const response=await page.request.post("/api/proxies",{data:{name,value:`synthetic-token-${testInfo.project.name}-${i}`}});
+  await page.getByLabel("Token name").fill(name);
+  await page.getByLabel("API token").fill(`synthetic-token-${testInfo.project.name}-${i}`);
+  const [response]=await Promise.all([
+   page.waitForResponse(r=>r.url().endsWith("/api/proxies")&&r.request().method()==="POST"),
+   page.getByRole("button",{name:"Add token"}).click()
+  ]);
   expect(response.status()).toBe(200);
   const body=await response.json();
   expect(body.id).toBeTruthy();
@@ -75,6 +81,9 @@ test("five tokens can be added with only a name and value",async({page},testInfo
   expect(body).not.toHaveProperty("host");
   expect(body).not.toHaveProperty("key");
   expect(body).not.toHaveProperty("skill");
+  await expect(page.getByRole("heading",{name:"Your token is secure."})).toBeVisible();
+  await expect(page.getByText(/no agent key or skill\.md was created/i)).toBeVisible();
+  if(i<5)await page.getByRole("button",{name:"Add another token"}).click();
  }
  const withHost=await page.request.post("/api/proxies",{data:{name:"Host must not be accepted",value:"synthetic-token",host:"example.com"}});
  expect(withHost.status()).toBe(400);
@@ -85,7 +94,6 @@ test("five tokens can be added with only a name and value",async({page},testInfo
   await expect(page.getByRole("switch",{name:`${name} access`})).toHaveAttribute("aria-checked","true");
  }
 });
-
 test("unauthenticated visitors are sent to authentication",async({page})=>{
  await page.goto("/");
  await expect(page).toHaveURL(/\/login/);
