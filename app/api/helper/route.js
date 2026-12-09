@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 const recentRequests = new Map();
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 20;
-const KILO_URL = "https://api.kilo.ai/api/gateway/chat/completions";
+const KILO_URL = "https://ai-gateway.kilo.ai/api/v1/chat/completions";
 const KILO_MODEL = "meta/muse-ember-1.1:free";
 
 function cleanMessages(value) {
