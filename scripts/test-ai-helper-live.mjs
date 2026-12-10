@@ -89,6 +89,31 @@ try {
     });
     const upstreamText = await upstream.text();
     console.error(`DIAGNOSTIC: direct provider call returned HTTP ${upstream.status}: ${upstreamText.slice(0, 500)}`);
+
+    // Same shape as the helper request (512 max tokens) to see whether the model ever returns text.
+    const helperShape = await fetch(endpoint, {
+      method: "POST",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({ model, messages: [{ role: "user", content: "Say the single word OK." }], max_tokens: 512, stream: false }),
+    });
+    const helperShapeText = await helperShape.text();
+    let shape = {};
+    try { shape = JSON.parse(helperShapeText); } catch { /* raw only */ }
+    const choice = shape.choices?.[0] || {};
+    console.error(
+      `DIAGNOSTIC: helper-shaped call (max_tokens 512) HTTP ${helperShape.status}, ` +
+        `finish_reason=${choice.finish_reason ?? "?"}, content=${JSON.stringify(choice.message?.content ?? null)?.slice(0, 120)}, ` +
+        `usage=${JSON.stringify(shape.usage ?? {}).slice(0, 160)}`
+    );
+
+    // List the gateway's models so the default can be corrected from facts, not guesses.
+    const models = await fetch(endpoint.replace(/\/chat\/completions$/, "/models"), {
+      headers: { authorization: `Bearer ${apiKey}` },
+    });
+    const modelsText = await models.text();
+    let modelIds = [];
+    try { modelIds = (JSON.parse(modelsText).data || []).map((item) => item.id); } catch { /* raw only */ }
+    console.error(`DIAGNOSTIC: models HTTP ${models.status}, ${modelIds.length} models: ${modelIds.slice(0, 40).join(", ").slice(0, 800)}`);
     process.exitCode = 1;
   } else {
     console.log(`PASS: helper answered through the real route: ${parsed.reply.replace(/\s+/g, " ").trim().slice(0, 200)}`);
