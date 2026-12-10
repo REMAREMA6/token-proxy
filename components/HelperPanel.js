@@ -47,7 +47,7 @@ export default function HelperPanel() {
           <span>{message.role === "assistant" ? "Helper" : "You"}</span>
           <p>{message.content}</p>
         </div>)}
-        {busy ? <div className="helper-typing" role="status">Thinking…</div> : null}
+        {busy ? <div className="helper-typing" role="status"><span className="helper-thinking-text">Thinking</span><span className="helper-dots" aria-hidden="true"><i></i><i></i><i></i></span></div> : null}
         {error ? <div className="helper-error" role="alert">{error}</div> : null}
       </div>
       {messages.length === 1 ? <div className="helper-prompts">

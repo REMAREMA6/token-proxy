@@ -189,6 +189,15 @@ td code{display:inline-block;min-width:11ch;overflow-wrap:anywhere}
 .helper-message span{display:block;margin-bottom:4px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .helper-message p{font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .helper-typing,.helper-error{font-size:12px;color:var(--muted);padding:0 4px}
+.helper-typing{display:flex;align-items:center;gap:6px}
+.helper-thinking-text{animation:helper-pulse 1.6s ease-in-out infinite}
+.helper-dots{display:inline-flex;gap:3px}
+.helper-dots i{width:5px;height:5px;border-radius:50%;background:currentColor;animation:helper-bounce 1.2s ease-in-out infinite}
+.helper-dots i:nth-child(2){animation-delay:.2s}
+.helper-dots i:nth-child(3){animation-delay:.4s}
+@keyframes helper-bounce{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@keyframes helper-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.helper-dots i,.helper-thinking-text{animation:none}}
 .helper-error{color:var(--red)}
 .helper-prompts{display:flex;flex-wrap:wrap;gap:7px;padding:0 14px 12px}
 .helper-prompts button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 10px;font-size:11px}
