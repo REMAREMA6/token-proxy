@@ -44,7 +44,9 @@ RUN apt-get update \
 COPY --from=gh /usr/local/bin/gh /usr/local/bin/gh
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/scripts/migrations/001_services.sql ./scripts/migrations/001_services.sql
+COPY --from=builder /app/scripts/migrations/002_automation_template.sql ./scripts/migrations/002_automation_template.sql
 COPY --from=builder /app/scripts/migrations/003_user_ai_providers.sql ./scripts/migrations/003_user_ai_providers.sql
 
 EXPOSE 10000
-CMD ["sh", "-c", "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/003_user_ai_providers.sql && exec node server.js"]
+CMD ["sh", "-c", "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/001_services.sql && psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/002_automation_template.sql && psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/003_user_ai_providers.sql && exec node server.js"]
