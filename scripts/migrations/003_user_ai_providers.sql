@@ -13,5 +13,9 @@ CREATE TABLE IF NOT EXISTS user_ai_providers (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   CHECK ((provider = 'openai-compatible' AND endpoint IS NOT NULL) OR (provider <> 'openai-compatible' AND endpoint IS NULL))
 );
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version TEXT PRIMARY KEY,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 INSERT INTO schema_migrations(version) VALUES ('003_user_ai_providers') ON CONFLICT (version) DO NOTHING;
 COMMIT;
