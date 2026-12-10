@@ -103,7 +103,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`. The Render Docker container applies the idempotent per-user AI provider migration (`003_user_ai_providers.sql`) at startup before Next.js starts.
+The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`. The Render Docker container applies the idempotent migrations (`001_services.sql`, `002_automation_template.sql`, `003_user_ai_providers.sql`) in order at startup before Next.js starts.
 
 ## Tests
 
