@@ -52,12 +52,12 @@ assert.equal(secondFileResponse.status, 200);
 const secondFile = await secondFileResponse.text();
 const secondKey = secondFile.match(/Service key: \`(px_live_[A-Za-z0-9_-]+)\`/)?.[1];
 assert.ok(secondKey && secondKey !== firstKey, "second generation must issue a different key");
-const revoked = await request(`/s/${serviceId}/api.github.com/user`, { headers: { authorization: `Bearer ${firstKey}` } });
+const revoked = await request(`/s/${serviceId}/api.github.com`, { method: "POST", body: JSON.stringify({command:"node",args:["-e","process.stdout.write('x')"]}), headers: { authorization: `Bearer ${firstKey}` } });
 assert.equal(revoked.status, 401);
 assert.match((await revoked.json()).error, /invalid or revoked/i);
-const active = await request(`/s/${serviceId}/api.github.com/user`, { headers: { authorization: `Bearer ${secondKey}` } });
-assert.equal(active.status, 401); // GitHub rejects the synthetic token; the service key itself must authenticate.
-assert.doesNotMatch((await active.text()), /Invalid or revoked service key/i);
+const active = await request(`/s/${serviceId}/api.github.com`, { method: "POST", body: JSON.stringify({command:"node",args:["-e","process.stdout.write('command-ran')"]}), headers: { authorization: `Bearer ${secondKey}` } });
+assert.equal(active.status, 200, await active.clone().text());
+assert.equal((await active.json()).stdout, "command-ran");
 console.log("PASS: generating twice revoked the first key; the second key authenticated through the service route.");
 
 const edited = await request(`/api/services/${serviceId}`, {
@@ -70,10 +70,11 @@ const edited = await request(`/api/services/${serviceId}`, {
   }),
 });
 assert.equal(edited.status, 200, await edited.clone().text());
-const oldHost = await request(`/s/${serviceId}/api.github.com/user`, { headers: { authorization: `Bearer ${secondKey}` } });
+const oldHost = await request(`/s/${serviceId}/api.github.com`, { method: "POST", body: JSON.stringify({command:"node",args:[]}), headers: { authorization: `Bearer ${secondKey}` } });
 assert.equal(oldHost.status, 403);
-const newHost = await request(`/s/${serviceId}/example.com/`, { headers: { authorization: `Bearer ${secondKey}` } });
+const newHost = await request(`/s/${serviceId}/example.com`, { method: "POST", body: JSON.stringify({command:"node",args:["-e","process.stdout.write('new-host-ok')"]}), headers: { authorization: `Bearer ${secondKey}` } });
 assert.equal(newHost.status, 200, await newHost.clone().text());
+assert.equal((await newHost.json()).stdout, "new-host-ok");
 console.log("PASS: editing the allowlist blocked the old host and enabled the new host.");
 
 const listing = await request("/api/services");
@@ -93,10 +94,11 @@ assert.equal(psql(`SELECT count(*) FROM secrets WHERE proxy_id='${fixture.proxyI
 assert.equal(psql(`SELECT count(*) FROM service_keys WHERE service_id='${serviceId}'`), "0");
 assert.equal(psql(`SELECT count(*) FROM service_hosts WHERE service_id='${serviceId}'`), "0");
 assert.equal(psql("SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND column_name ILIKE '%skill%'"), "0");
-const proxyStillWorks = await request(`/p/${fixture.proxyId}/user`, {
+const proxyStillWorks = await request(`/p/${fixture.proxyId}`, {
+  method: "POST", body: JSON.stringify({command:"node",args:["-e","process.stdout.write('legacy-ok')"]}),
   headers: { authorization: `Bearer ${fixture.proxyKey}` },
 });
-assert.equal(proxyStillWorks.status, 401); // Legacy route authenticates; GitHub rejects only the synthetic upstream token.
-assert.doesNotMatch(await proxyStillWorks.text(), /Invalid proxy key/i);
+assert.equal(proxyStillWorks.status, 200, await proxyStillWorks.clone().text());
+assert.equal((await proxyStillWorks.json()).stdout, "legacy-ok");
 console.log("PASS: deleting the service removed its credentials/hosts but preserved a working proxy and encrypted token.");
 console.log("PASS: generated SKILL.md content is not stored in a database column.");
