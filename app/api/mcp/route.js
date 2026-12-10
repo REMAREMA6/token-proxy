@@ -34,6 +34,7 @@ const TOOL = {
   inputSchema: {
     type: "object",
     properties: {
+      mode: { type: "string", enum: ["api", "command"], description: "Use api for HTTP requests (default), or command to execute a CLI command inside the service container." },
       service_id: { type: "string", description: "The service UUID" },
       service_key: { type: "string", description: "The service key" },
       host: { type: "string", description: "An exact hostname from the service allowed-host list" },
@@ -43,11 +44,13 @@ const TOOL = {
         description: "Path and optional query, starting with '/', e.g. /repos/owner/name/issues?state=open",
       },
       body: {
-        description: "Optional body for POST, PUT, PATCH, DELETE. An object or array is sent as JSON.",
+        description: "Optional body for POST, PUT, PATCH, DELETE in API mode. An object or array is sent as JSON.",
         type: ["object", "array", "string", "number", "boolean", "null"],
       },
+      command: { type: "string", description: "Executable name for command mode, for example gh." },
+      args: { type: "array", items: { type: "string" }, description: "Argument array for command mode. Do not use a shell command string." },
     },
-    required: ["service_id", "service_key", "host", "method", "path"],
+    required: ["service_id", "service_key", "host"],
     additionalProperties: false,
   },
 };
@@ -92,70 +95,64 @@ function isTextual(contentType) {
 }
 
 async function callProxy(args) {
-  const { service_id: serviceId, service_key: serviceKey, host, path } = args || {};
-  const method = String(args?.method || "").toUpperCase();
-
+  const { service_id: serviceId, service_key: serviceKey, host } = args || {};
+  const mode = args?.mode || "api";
   if (!validServiceId(serviceId)) return textResult("Bad service_id.", true);
   if (!validServiceKey(serviceKey)) return textResult("Bad service_key.", true);
   if (!validHost(host)) return textResult("Bad host.", true);
-  if (!METHODS.includes(method)) return textResult(`Unsupported method: ${method || "(none)"}`, true);
-  if (!validPath(path)) {
-    return textResult("Bad path. It must start with '/' and stay on the proxy's host.", true);
+
+  if (mode === "command") {
+    if (typeof args.command !== "string" || !args.command.trim() || !Array.isArray(args.args) || args.args.length > 100 || args.args.some(arg => typeof arg !== "string")) {
+      return textResult("Command mode requires a command string and an array of string args.", true);
+    }
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), TIMEOUT_MS + 5_000);
+    try {
+      const res = await fetch(`${ownBase()}/s/${encodeURIComponent(serviceId)}/${encodeURIComponent(host)}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${serviceKey}`, "content-type": "application/json", "user-agent": "token-proxy-mcp" },
+        body: JSON.stringify({ command: args.command, args: args.args }),
+        redirect: "manual", signal: ac.signal,
+      });
+      const result = await res.json().catch(() => null);
+      if (!res.ok) return textResult(`HTTP ${res.status}\n${JSON.stringify(result || {})}`, true);
+      return textResult(JSON.stringify(result));
+    } catch (e) {
+      return textResult(e?.name === "AbortError" ? "The command request took too long." : "The command request failed.", true);
+    } finally { clearTimeout(timer); }
   }
-
+  if (mode !== "api") return textResult("Unsupported mode. Use 'api' or 'command'.", true);
+  const { path } = args || {};
+  const method = String(args?.method || "").toUpperCase();
+  if (!METHODS.includes(method)) return textResult(`Unsupported method: ${method || "(none)"}`, true);
+  if (!validPath(path)) return textResult("Bad path. It must start with '/' and stay on the proxy's host.", true);
   const url = `${ownBase()}/api/forward/${encodeURIComponent(serviceId)}/${encodeURIComponent(host)}${path}`;
-  const headers = {
-    authorization: `Bearer ${serviceKey}`,
-    accept: "application/json, text/plain;q=0.9, */*;q=0.5",
-    "user-agent": "token-proxy-mcp",
-  };
-
+  const headers = { authorization: `Bearer ${serviceKey}`, accept: "application/json, text/plain;q=0.9, */*;q=0.5", "user-agent": "token-proxy-mcp" };
   let body;
   if (BODY_METHODS.includes(method) && args.body !== undefined && args.body !== null) {
-    if (typeof args.body === "string") {
-      body = args.body;
-    } else {
-      body = JSON.stringify(args.body);
-      headers["content-type"] = "application/json";
-    }
+    if (typeof args.body === "string") body = args.body;
+    else { body = JSON.stringify(args.body); headers["content-type"] = "application/json"; }
   }
-
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(url, { method, headers, body, redirect: "manual", signal: ac.signal });
     const contentType = res.headers.get("content-type") || "";
     const isError = res.status >= 400;
-
     if (method === "HEAD") return textResult(`HTTP ${res.status}`, isError);
-
     if (!isTextual(contentType)) {
       const size = (await res.arrayBuffer()).byteLength;
-      return textResult(
-        `HTTP ${res.status}\n[Binary response: ${contentType || "unknown type"}, ${size} bytes. ` +
-          `Not returned through the MCP.]`,
-        isError
-      );
+      return textResult(`HTTP ${res.status}\n[Binary response: ${contentType || "unknown type"}, ${size} bytes. Not returned through the MCP.]`, isError);
     }
-
     let text = await res.text();
-    text = text.split(serviceKey).join("[REDACTED]"); // never hand the key back
+    text = text.split(serviceKey).join("[REDACTED]");
     let note = "";
-    if (text.length > MAX_OUT) {
-      text = text.slice(0, MAX_OUT);
-      note = " (output truncated)";
-    }
+    if (text.length > MAX_OUT) { text = text.slice(0, MAX_OUT); note = " (output truncated)"; }
     return textResult(`HTTP ${res.status}${note}\n${text}`, isError);
   } catch (e) {
-    return textResult(
-      e?.name === "AbortError" ? "The proxy took too long to answer." : "The proxy request failed.",
-      true
-    );
-  } finally {
-    clearTimeout(timer);
-  }
+    return textResult(e?.name === "AbortError" ? "The proxy took too long to answer." : "The proxy request failed.", true);
+  } finally { clearTimeout(timer); }
 }
-
 async function handleMessage(msg) {
   if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
     return rpcError(msg?.id, -32600, "Invalid request");
