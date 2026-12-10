@@ -26,4 +26,12 @@ assert.equal(revoked.status,401,"revoked service A key still executed a command"
 const stillWorks=await call(f.serviceB,f.serviceKeyB,"example.com","node",["-e","process.stdout.write('ok')"]);
 assert.equal(stillWorks.status,200);
 assert.equal((await stillWorks.json()).stdout,"ok");
+// A switched-off proxy must reject a valid service key before command execution.
+execFileSync("psql",[db,"-X","-v","ON_ERROR_STOP=1","-c","UPDATE proxies SET is_active=false WHERE id='"+f.proxyId+"'"],{stdio:"ignore"});
+const switchedOff=await call(f.serviceB,f.serviceKeyB,"example.com","node",["-e","process.stdout.write('must-not-run')"]);
+assert.equal(switchedOff.status,403);
+execFileSync("psql",[db,"-X","-v","ON_ERROR_STOP=1","-c","UPDATE proxies SET is_active=true WHERE id='"+f.proxyId+"'"],{stdio:"ignore"});
+// Both proxy routes must execute commands, not forward HTTP requests.
+assert.doesNotMatch(readFileSync("app/s/[serviceId]/[host]/[[...rest]]/route.js","utf8"),/fetch\s*\(/);
+assert.doesNotMatch(readFileSync("app/p/[id]/[[...rest]]/route.js","utf8"),/fetch\s*\(/);
 console.log("PASS: host is rejected before Docker/body processing; allowed commands run; token output is redacted; service keys remain isolated.");
