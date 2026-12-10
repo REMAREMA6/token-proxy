@@ -83,7 +83,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install PostgreSQL client
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client gh
       - name: Install application dependencies
         run: npm ci
       - name: Build application for the legacy route test
