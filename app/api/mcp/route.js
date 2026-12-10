@@ -30,7 +30,7 @@ function textResult(text, isError = false) {
 
 const TOOL = {
   name: "proxy_request",
-  description: "Call an API through a service. Supply its service_id, service_key, an exact allowed host, method and path. The real token is added server-side. Never repeat the service_key.",
+  description: "Call an API or execute a command through a service. Use mode api with method/path, or mode command with command/args. Supply service_id, service_key and an exact allowed host. The real token is added server-side. Never repeat the service_key.",
   inputSchema: {
     type: "object",
     properties: {
