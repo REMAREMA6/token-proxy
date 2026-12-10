@@ -103,7 +103,7 @@ async function callProxy(args) {
     return textResult("Bad path. It must start with '/' and stay on the proxy's host.", true);
   }
 
-  const url = `${ownBase()}/s/${encodeURIComponent(serviceId)}/${encodeURIComponent(host)}${path}`;
+  const url = `${ownBase()}/api/forward/${encodeURIComponent(serviceId)}/${encodeURIComponent(host)}${path}`;
   const headers = {
     authorization: `Bearer ${serviceKey}`,
     accept: "application/json, text/plain;q=0.9, */*;q=0.5",
