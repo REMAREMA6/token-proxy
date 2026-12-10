@@ -29,7 +29,7 @@ async function run(req, ctx) {
   if (!validId(serviceId) || !validHost(host)) return err(400, "Bad service address");
 
   const auth = req.headers.get("authorization") || "";
-  const key = auth.replace(/^Bearer\\s+/i, "").trim();
+  const key = auth.replace(/^Bearer\s+/i, "").trim();
   if (!key) return err(401, "Missing service key");
   const provided = hashProxyKey(key).toString("hex");
   const keys = await sql`SELECT id, encode(key_hash, 'hex') AS kh FROM service_keys
