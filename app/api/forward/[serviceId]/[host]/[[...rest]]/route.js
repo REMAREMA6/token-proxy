@@ -108,7 +108,7 @@ async function run(req, ctx) {
       ...(body ? { duplex: "half" } : {}),
     });
     const responseHeaders = safeResponseHeaders(upstream);
-    let responseBody = method === "HEAD" ? null : await upstream.arrayBuffer();
+    let responseBody = method === "HEAD" || [204, 205, 304].includes(upstream.status) ? null : await upstream.arrayBuffer();
     const contentTypeOut = upstream.headers.get("content-type") || "";
     if (responseBody && /^(text\/|application\/(json|xml|javascript)|.*\\+(json|xml))/i.test(contentTypeOut)) {
       const text = Buffer.from(responseBody).toString("utf8").split(token).join("[REDACTED]");
