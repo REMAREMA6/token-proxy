@@ -23,7 +23,7 @@ const read = await fetch(base + `/api/forward/${serviceId}/example.com/user/repo
   headers: auth,
 });
 assert.equal(read.status, 200, await read.clone().text());
-assert.match(read.headers.get("content-type") || "", /application\\/json/i);
+assert.match(read.headers.get("content-type") || "", /application\/json/i);
 const repos = await read.json();
 assert.equal(repos[0].full_name, "example/fixture-repo");
 
