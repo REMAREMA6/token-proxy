@@ -154,6 +154,7 @@ test("read-only AI helper opens, suggests, and sends chat without workspace data
  await page.getByRole("button",{name:"What should I do next?"}).click();
  await expect(page.getByText("Next, open Services and choose Create direct service.")).toBeVisible();
  await expect(page.getByText(/Suggestions only · read-only/i)).toBeVisible();
+ await captureAndValidate(page,"ai-helper-open-"+testInfo.project.name);
  await page.getByRole("button",{name:"Close helper"}).click();
  await expect(page.getByRole("region",{name:"AI helper chat"})).toHaveCount(0);
  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
