@@ -157,7 +157,7 @@ run(`INSERT INTO service_keys(service_id,key_hash,key_prefix) VALUES
  ('${serviceA}',decode('${hashProxyKey(serviceKeyA).toString("hex")}','hex'),'${serviceKeyA.slice(0,12)}'),
  ('${serviceB}',decode('${hashProxyKey(serviceKeyB).toString("hex")}','hex'),'${serviceKeyB.slice(0,12)}')`);
 writeFileSync("/tmp/token-proxy-service-route-fixture.json",JSON.stringify({
- serviceA,serviceB,serviceKeyA,serviceKeyB,proxyId:fixtureProxyId
+ serviceA,serviceB,serviceKeyA,serviceKeyB,proxyId:fixtureProxyId,proxyKey:routeKey
 }),{mode:0o600});
 console.log("SERVICE_ROUTE_FIXTURE_READY: two services share one proxy and have distinct host allowlists and keys.");
 
