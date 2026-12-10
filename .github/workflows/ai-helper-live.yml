@@ -1,0 +1,68 @@
+name: AI helper live provider check (KILOGATE)
+
+# Runs the read-only helper end to end through the real app route using the real
+# per-user Kilo credential. Scope: this branch and manual dispatch only.
+on:
+  workflow_dispatch:
+  push:
+    branches: [work/ai-helper-live-ci]
+
+permissions:
+  contents: read
+
+jobs:
+  live-helper:
+    name: Live helper through real API route
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SESSION_SECRET: ci-only-not-a-real-secret
+      KILOGATE: ${{ secrets.KILOGATE }}
+      CI: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Install application dependencies
+        run: npm ci
+      - name: Apply fresh schema
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/schema.sql
+      - name: Start app
+        run: |
+          NODE_ENV=test npx next dev --hostname 127.0.0.1 > /tmp/ai-helper-live-next.log 2>&1 &
+          echo $! > /tmp/ai-helper-live-next.pid
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:3000/login >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --silent --fail http://127.0.0.1:3000/login >/dev/null
+      - name: Run live helper check
+        run: |
+          if ! node scripts/test-ai-helper-live.mjs; then
+            echo "Live helper check failed; server log follows:"
+            cat /tmp/ai-helper-live-next.log
+            exit 1
+          fi

@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import { hash } from "bcryptjs";
+import { sealUserSecret } from "../lib/crypto.js";
+import { providerDefaults } from "../lib/ai-provider.js";
+
+// Live end-to-end check of the read-only AI helper through the real app route,
+// using the real per-user Kilo credential supplied by CI. The key is never printed.
+const apiKey = process.env.KILOGATE;
+if (!apiKey) {
+  console.error("FAIL: KILOGATE is not set. The live helper check needs the real Kilo key in CI secrets.");
+  process.exit(1);
+}
+assert.equal(process.env.CI, "true", "Live helper check may run only in CI");
+const db = process.env.DATABASE_URL;
+assert.ok(db, "DATABASE_URL is required");
+const base = process.env.BASE_URL || "http://127.0.0.1:3000";
+
+const psql = (sql) => {
+  try {
+    return execFileSync("psql", [db, "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", sql], { encoding: "utf8" }).trim();
+  } catch (e) {
+    throw new Error(`psql failed: ${String(e.stderr || "").split(db).join("[redacted]").trim()}`);
+  }
+};
+const first = (value) => value.split("\n")[0];
+const hex = (buf) => Buffer.from(buf).toString("hex");
+const bytea = (buf) => `decode('${hex(buf)}','hex')`;
+
+const stamp = Date.now();
+const email = `ai-helper-live-${stamp}@example.test`;
+const password = crypto.randomBytes(18).toString("base64url") + "A1!";
+assert.match(email, /^[a-z0-9.@-]+$/);
+const passwordHash = await hash(password, 12);
+assert.match(passwordHash, /^[A-Za-z0-9$./]+$/);
+
+let userId;
+try {
+  userId = first(psql(`INSERT INTO users(email,password_hash) VALUES('${email}','${passwordHash}') RETURNING id::text`));
+  assert.ok(userId, "user insert returned no id");
+
+  const proxyId = first(psql(
+    `INSERT INTO proxies(user_id,name,host,is_active) VALUES('${userId}','Live helper proxy','api.github.com',true) RETURNING id::text`
+  ));
+  const serviceId = first(psql(
+    `INSERT INTO services(user_id,name,type,proxy_id) VALUES('${userId}','Live helper service','direct','${proxyId}') RETURNING id::text`
+  ));
+  psql(`INSERT INTO service_hosts(service_id,host) VALUES('${serviceId}','api.github.com')`);
+  psql(`INSERT INTO request_logs(proxy_id,service_id,method,path,status) VALUES('${proxyId}','${serviceId}','GET','/user',200)`);
+
+  const model = providerDefaults("kilo").model;
+  const sealed = sealUserSecret(apiKey, userId);
+  psql(
+    `INSERT INTO user_ai_providers(user_id,provider,model,endpoint,ciphertext,nonce,auth_tag,encrypted_dek,key_version) VALUES(` +
+      `'${userId}','kilo','${model}',NULL,` +
+      `${bytea(sealed.ciphertext)},${bytea(sealed.nonce)},${bytea(sealed.authTag)},${bytea(sealed.encryptedDek)},${sealed.keyVersion})`
+  );
+  console.log(`PASS: seeded isolated user, workspace context and encrypted kilo credential (model ${model}).`);
+
+  const login = await fetch(`${base}/api/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  assert.equal(login.status, 200, `login failed with HTTP ${login.status}`);
+  const cookie = (login.headers.getSetCookie?.() || [login.headers.get("set-cookie") || ""])
+    .find((value) => value.startsWith("tp_session="));
+  assert.ok(cookie, "login did not return a tp_session cookie");
+  console.log("PASS: signed in through the real login route.");
+
+  const helper = await fetch(`${base}/api/helper`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: cookie.split(";")[0] },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Reply with exactly HELPER_LIVE_OK and nothing else." }] }),
+  });
+  const helperBody = await helper.text();
+  let parsed = {};
+  try { parsed = JSON.parse(helperBody); } catch { /* keep raw for diagnosis */ }
+
+  if (helper.status !== 200 || typeof parsed.reply !== "string" || !parsed.reply.trim()) {
+    console.error(`FAIL: helper returned HTTP ${helper.status}: ${helperBody.slice(0, 300)}`);
+    // Diagnose the upstream directly so the real provider error is visible (the route hides it).
+    const endpoint = providerDefaults("kilo").endpoint;
+    const upstream = await fetch(endpoint, {
+      method: "POST",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({ model, messages: [{ role: "user", content: "Reply with OK." }], max_tokens: 16, stream: false }),
+    });
+    const upstreamText = await upstream.text();
+    console.error(`DIAGNOSTIC: direct provider call returned HTTP ${upstream.status}: ${upstreamText.slice(0, 500)}`);
+    process.exitCode = 1;
+  } else {
+    console.log(`PASS: helper answered through the real route: ${parsed.reply.replace(/\s+/g, " ").trim().slice(0, 200)}`);
+  }
+} finally {
+  if (userId) {
+    psql(`DELETE FROM users WHERE id='${userId}'`);
+    const remaining = psql(`SELECT count(*) FROM users WHERE id='${userId}'`);
+    assert.equal(remaining, "0", "seeded live-check user was not removed");
+  }
+}
