@@ -153,6 +153,29 @@ try {
           `completion_tokens=${longShape.usage?.completion_tokens ?? "?"}`
       );
     }
+
+    // Candidate defaults: keep only models that answer the route's long prompt.
+    for (const candidate of ["kilo-auto/free", "recursive/flint-v1.1:free", "scaledown/toolcall:free"]) {
+      const candidateCall = await fetch(endpoint, {
+        method: "POST",
+        headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          model: candidate,
+          messages: [{ role: "system", content: longSystem }, { role: "user", content: "Reply with exactly HELPER_LIVE_OK and nothing else." }],
+          max_tokens: 1024,
+          stream: false,
+        }),
+      });
+      const candidateText = await candidateCall.text();
+      let candidateShape = {};
+      try { candidateShape = JSON.parse(candidateText); } catch { /* raw only */ }
+      const candidateChoice = candidateShape.choices?.[0] || {};
+      console.error(
+        `DIAGNOSTIC: candidate ${candidate} HTTP ${candidateCall.status}, ` +
+          `finish_reason=${candidateChoice.finish_reason ?? "?"}, content=${JSON.stringify(candidateChoice.message?.content ?? null)?.slice(0, 80)}, ` +
+          `completion_tokens=${candidateShape.usage?.completion_tokens ?? "?"}, error=${JSON.stringify(candidateShape.error ?? null).slice(0, 120)}`
+      );
+    }
     process.exitCode = 1;
   } else {
     console.log(`PASS: helper answered through the real route: ${parsed.reply.replace(/\s+/g, " ").trim().slice(0, 200)}`);
