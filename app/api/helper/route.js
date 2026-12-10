@@ -41,8 +41,12 @@ export async function POST(req) {
   } catch {
     return Response.json({ error: "Send a valid chat message." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
-  if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((key) => key !== "messages")) {
+  if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some((key) => !["messages", "chatId"].includes(key))) {
     return Response.json({ error: "Only chat messages are accepted." }, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+  const chatId = body.chatId ?? null;
+  if (chatId !== null && (typeof chatId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(chatId))) {
+    return Response.json({ error: "That chat could not be found." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
   const messages = cleanMessages(body.messages);
   if (!messages) return Response.json({ error: "Keep the conversation to eight short messages." }, { status: 400, headers: { "Cache-Control": "no-store" } });
@@ -97,7 +101,21 @@ export async function POST(req) {
 
   try {
     const answer = await callProvider({ provider:providerRow.provider, endpoint:providerRow.endpoint, model:providerRow.model, apiKey, messages:[{role:"system",content:instructions},...messages], maxTokens:8192 });
-    return Response.json({ reply:answer }, { headers: { "Cache-Control": "no-store" } });
+    let savedId = chatId;
+    try {
+      if (savedId) {
+        const owned = await sql`UPDATE helper_chats SET updated_at=now() WHERE id=${savedId} AND user_id=${userId} RETURNING id`;
+        if (!owned.length) savedId = null;
+      }
+      if (!savedId) {
+        const title = messages.find((m) => m.role === "user").content.replace(/\s+/g, " ").slice(0, 60);
+        const [created] = await sql`INSERT INTO helper_chats(user_id,title) VALUES(${userId},${title}) RETURNING id`;
+        savedId = created.id;
+      }
+      await sql`INSERT INTO helper_messages(chat_id,role,content) VALUES(${savedId},'user',${messages.at(-1).content})`;
+      await sql`INSERT INTO helper_messages(chat_id,role,content) VALUES(${savedId},'assistant',${answer})`;
+    } catch { savedId = null; }
+    return Response.json({ reply:answer, chatId:savedId }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return Response.json({ error:"The helper could not get a response from your AI provider. Check your provider settings and try again." }, { status:502, headers:{ "Cache-Control":"no-store" } });
   } finally { apiKey=null; }

@@ -182,6 +182,18 @@ td code{display:inline-block;min-width:11ch;overflow-wrap:anywhere}
 .helper-head strong,.helper-head small{display:block}
 .helper-head strong{font-size:15px}
 .helper-head small{font-size:12px;color:var(--muted);margin-top:2px}
+.helper-head-actions{display:flex;align-items:center;gap:6px}
+.helper-chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 10px;font-size:11px;font-weight:600}
+.helper-chip:hover:not(:disabled){border-color:var(--orange)}
+.helper-chip[aria-pressed="true"]{background:var(--soft)}
+.helper-history{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.helper-history-row{display:flex;align-items:stretch;gap:6px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.helper-history-row.current{border-color:var(--orange)}
+.helper-history-open{flex:1;min-width:0;text-align:left;border:0;background:none;padding:10px 12px}
+.helper-history-open strong{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.helper-history-open small{font-size:11px;color:var(--muted)}
+.helper-history-delete{border:0;background:none;padding:0 12px;font-size:18px;color:var(--muted)}
+.helper-history-empty{font-size:13px;color:var(--muted);padding:8px}
 .helper-close{width:34px;height:34px;border:0;border-radius:50%;background:var(--soft);font-size:24px;line-height:1}
 .helper-messages{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:13px}
 .helper-message{max-width:92%;padding:11px 13px;border-radius:14px;background:var(--soft);align-self:flex-start}
