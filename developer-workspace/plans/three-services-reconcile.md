@@ -210,9 +210,9 @@ Still not verified by anyone: the deployed Render app. CI passing does not prove
 ## Issue #26 — generic Docker command execution (in progress)
 
 - Branch: `work/generic-docker-command-proxy`.
-- Owner clarified the host gate in issue comment `7581678549`: the proxy checks the requested host against that service's own allowlist before reading or running the command. A denied host is rejected at the proxy and never enters Docker. Only an allowed host can proceed to command execution.
+- Owner clarified the host gate in issue comments `7581678549` and `7581887678`: exactly ONE check in the proxy, against that service's own allowed-host list, before command execution. A denied host is rejected and no command is started; an allowed command is passed into Docker. No second host check, separate gateway, network-layer check, or additional container boundary is required.
 - The service request route now accepts POST JSON `{ command, args }`, checks the service key, proxy switch and service-specific host allowlist, then runs the command in the app's Docker container with `shell: false`, a temporary working directory, a 30-second timeout, a 512 KB output cap, and token redaction.
 - The legacy `/p` route also no longer forwards HTTP; it executes commands against the proxy's stored host for compatibility.
 - Generated service instructions now describe command requests and the pre-Docker host check. GitHub automation instructions use `gh` CLI commands.
 - Replaced route acceptance checks with synthetic command-execution, host-denial, token-redaction and key-isolation checks. CI installs `gh` for the GitHub automation command test.
-- Still to verify: lint/build, route tests and all unrelated acceptance suites in GitHub Actions. Do not merge until all pass and review confirms no HTTP forwarding remains in either proxy route.
+- No extra gateway or second host check is part of the design. Still to verify: lint/build, route tests and all unrelated acceptance suites in GitHub Actions. Do not merge until all pass and review confirms no HTTP forwarding remains in either proxy route.
