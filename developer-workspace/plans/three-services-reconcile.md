@@ -205,3 +205,14 @@ Endpoint safety (`lib/ai-provider.js`): custom endpoints must be HTTPS without c
 Pull requests closed on 2026-12-10: #15 (tracker-only; its content already reached `main` through #19) and #7 (an older command-runner approach for the GitHub service, replaced by the services model; its branch `plan/github-automation-service` is kept for the later terminal/Codespaces service).
 
 Still not verified by anyone: the deployed Render app. CI passing does not prove the live site works.
+
+
+## Issue #26 — generic Docker command execution (in progress)
+
+- Branch: `work/generic-docker-command-proxy`.
+- Owner clarified the host gate in issue comment `7581678549`: the proxy checks the requested host against that service's own allowlist before reading or running the command. A denied host is rejected at the proxy and never enters Docker. Only an allowed host can proceed to command execution.
+- The service request route now accepts POST JSON `{ command, args }`, checks the service key, proxy switch and service-specific host allowlist, then runs the command in the app's Docker container with `shell: false`, a temporary working directory, a 30-second timeout, a 512 KB output cap, and token redaction.
+- The legacy `/p` route also no longer forwards HTTP; it executes commands against the proxy's stored host for compatibility.
+- Generated service instructions now describe command requests and the pre-Docker host check. GitHub automation instructions use `gh` CLI commands.
+- Replaced route acceptance checks with synthetic command-execution, host-denial, token-redaction and key-isolation checks. CI installs `gh` for the GitHub automation command test.
+- Still to verify: lint/build, route tests and all unrelated acceptance suites in GitHub Actions. Do not merge until all pass and review confirms no HTTP forwarding remains in either proxy route.
