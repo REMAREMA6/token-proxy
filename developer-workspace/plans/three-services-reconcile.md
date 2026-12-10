@@ -157,6 +157,7 @@ Last updated: 2026-12-10
 
 - 2026-12-09: Job G PR #14 marked ready and squash-merged to `main` as `8ac1abd3e2839c66922a9c80ce47399f7aef89db`. Final PR CI run #284 (`48363607191`) completed successfully: all three jobs passed, including migration/legacy route verification, live Kilo model check, lint, production build, browser tests and screenshot validation. Completed final acceptance review on `work/final-verification` from merged `main`; checked recorded Done-when evidence for Jobs A–G and post-merge CI run #285. All three CI jobs passed. External Render runtime health could not be independently verified. Marked TS-09 Done with that limitation recorded.
 - 2026-12-10: Closing review by the coordinator. All of main is green (CI run `48386633900`). Job I reviewed against its "Done when" list: met in code, with three test gaps recorded under Job I. Added a unit test for the custom-endpoint safety check. Closed PRs #15 and #7. Tracker header and the Job F note about `KILOGATE` corrected.
+- 2026-12-10: AI helper returned no answer with the owner's model `meta/muse-ember-1.1:free`: it spends part of its reply allowance thinking, and the helper allowed only 512 tokens (connection test 32) with a 45 second wait. Raised to 8192 / 2048 and 150 seconds; the model is unchanged. Checked with the real model through the real helper route on a throwaway branch (`verify/helper-allowance`, not merged): allowance 8192 answered 6 of 6 requests (7 to 91 seconds), allowance 4096 answered 5 of 6.
 
 
 ## Follow-up: per-user AI provider configuration (required correction)

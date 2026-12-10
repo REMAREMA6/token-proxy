@@ -51,7 +51,7 @@ export async function POST(req) {
   let apiKey; try { apiKey=openUserSecret(row,uid); } catch { return Response.json({error:"Could not decrypt this provider key. Save it again."},{status:500,headers:noStore}); }
   try {
     const reply=await callProvider({provider:row.provider,endpoint:row.endpoint,model:row.model,apiKey,
-      messages:[{role:"user",content:"Reply with exactly: PROVIDER_CONNECTION_OK"}],maxTokens:32});
+      messages:[{role:"user",content:"Reply with exactly: PROVIDER_CONNECTION_OK"}],maxTokens:2048});
     return Response.json({ok:reply.includes("PROVIDER_CONNECTION_OK")},{headers:noStore});
   } catch {
     return Response.json({error:"Connection test failed. Check the provider, model and key."},{status:502,headers:noStore});
