@@ -95,8 +95,9 @@ export async function POST(req) {
     JSON.stringify(context),
   ].join("\n");
 
+  // Reasoning models can spend the whole completion budget on reasoning and return no text.
   try {
-    const answer = await callProvider({ provider:providerRow.provider, endpoint:providerRow.endpoint, model:providerRow.model, apiKey, messages:[{role:"system",content:instructions},...messages], maxTokens:512 });
+    const answer = await callProvider({ provider:providerRow.provider, endpoint:providerRow.endpoint, model:providerRow.model, apiKey, messages:[{role:"system",content:instructions},...messages], maxTokens:2048 });
     return Response.json({ reply:answer }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return Response.json({ error:"The helper could not get a response from your AI provider. Check your provider settings and try again." }, { status:502, headers:{ "Cache-Control":"no-store" } });
