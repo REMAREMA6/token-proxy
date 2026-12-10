@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 -- Fresh databases already include the services schema and its backfill state.
 -- Recording this prevents the legacy migration from backfilling them again.
 INSERT INTO schema_migrations (version)
-VALUES ('001_services'), ('003_user_ai_providers')
+VALUES ('001_services'), ('003_user_ai_providers'), ('004_helper_chats')
 ON CONFLICT (version) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS request_logs (
@@ -106,3 +106,20 @@ CREATE INDEX IF NOT EXISTS service_keys_service_idx ON service_keys(service_id);
 CREATE INDEX IF NOT EXISTS services_user_idx ON services(user_id);
 CREATE INDEX IF NOT EXISTS services_proxy_idx ON services(proxy_id);
 CREATE INDEX IF NOT EXISTS proxies_user_idx ON proxies(user_id);
+
+CREATE TABLE IF NOT EXISTS helper_chats (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS helper_chats_user_updated_idx ON helper_chats(user_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS helper_messages (
+  id BIGSERIAL PRIMARY KEY,
+  chat_id UUID NOT NULL REFERENCES helper_chats(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('user','assistant')),
+  content TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS helper_messages_chat_idx ON helper_messages(chat_id, id);
