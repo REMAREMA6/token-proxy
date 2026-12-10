@@ -158,6 +158,20 @@ try {
     }
 
     process.exitCode = 1;
+  } else {
+    console.log(`PASS: helper answered through the real route: ${parsed.reply.replace(/\s+/g, " ").trim().slice(0, 200)}`);
+
+    const connectionTest = await fetch(`${base}/api/ai-provider`, {
+      method: "POST",
+      headers: { cookie: cookie.split(";")[0] },
+    });
+    const connectionBody = await connectionTest.json().catch(() => ({}));
+    if (connectionTest.status !== 200 || connectionBody.ok !== true) {
+      console.error(`FAIL: provider connection test returned HTTP ${connectionTest.status}: ${JSON.stringify(connectionBody).slice(0, 200)}`);
+      process.exitCode = 1;
+    } else {
+      console.log("PASS: provider connection test reported ok through the real route.");
+    }
   }
 
   // Rank the gateway's free candidates against the exact prompt the route sends.
@@ -182,21 +196,6 @@ try {
         `finish_reason=${candidateChoice.finish_reason ?? "?"}, content=${JSON.stringify(candidateChoice.message?.content ?? null)?.slice(0, 80)}, ` +
         `completion_tokens=${candidateShape.usage?.completion_tokens ?? "?"}, error=${JSON.stringify(candidateShape.error ?? null).slice(0, 120)}`
     );
-  }
-  } else {
-    console.log(`PASS: helper answered through the real route: ${parsed.reply.replace(/\s+/g, " ").trim().slice(0, 200)}`);
-
-    const connectionTest = await fetch(`${base}/api/ai-provider`, {
-      method: "POST",
-      headers: { cookie: cookie.split(";")[0] },
-    });
-    const connectionBody = await connectionTest.json().catch(() => ({}));
-    if (connectionTest.status !== 200 || connectionBody.ok !== true) {
-      console.error(`FAIL: provider connection test returned HTTP ${connectionTest.status}: ${JSON.stringify(connectionBody).slice(0, 200)}`);
-      process.exitCode = 1;
-    } else {
-      console.log("PASS: provider connection test reported ok through the real route.");
-    }
   }
 } finally {
   if (userId) {
