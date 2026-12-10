@@ -14,7 +14,7 @@ async function run(req, ctx) {
   const [proxy] = await sql`SELECT id, host, is_active FROM proxies WHERE id = ${id}`;
   if (!proxy) return err(404, "Proxy not found");
   const auth = req.headers.get("authorization") || "";
-  const key = auth.replace(/^Bearer\\s+/i, "").trim();
+  const key = auth.replace(/^Bearer\s+/i, "").trim();
   if (!key) return err(401, "Missing proxy key");
   const provided = hashProxyKey(key).toString("hex");
   const activeKeys = await sql`SELECT encode(key_hash, 'hex') AS kh FROM proxy_keys
