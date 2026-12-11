@@ -102,6 +102,38 @@ const mcpRepositoryContentPayload = await mcpRepositoryContentWrite.json();
 assert.equal(mcpRepositoryContentPayload.result.isError, false, JSON.stringify(mcpRepositoryContentPayload));
 assert.match(mcpRepositoryContentPayload.result.content[0].text, /agent-note\.txt/);
 
+const largeGitBlob = Buffer.alloc(1024 * 1024 + 1, 0x54);
+const createLargeBlob = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/git/blobs", {
+  method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json", "x-token-proxy-transfer": "stream" },
+  body: JSON.stringify({ content: largeGitBlob.toString("base64"), encoding: "base64" }),
+});
+assert.equal(createLargeBlob.status, 201, await createLargeBlob.clone().text());
+assert.equal((await createLargeBlob.json()).sha, "fixture-large-blob");
+const smallGitBlob = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/git/blobs", {
+  method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json" },
+  body: JSON.stringify({ content: Buffer.from("small note").toString("base64"), encoding: "base64" }),
+});
+assert.equal(smallGitBlob.status, 201, await smallGitBlob.clone().text());
+assert.equal((await smallGitBlob.json()).sha, "fixture-small-blob");
+const createGitTree = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/git/trees", {
+  method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json" },
+  body: JSON.stringify({ tree: [{ path: "large.bin", mode: "100644", type: "blob", sha: "fixture-large-blob" }, { path: "note.txt", mode: "100644", type: "blob", sha: "fixture-small-blob" }] }),
+});
+assert.equal(createGitTree.status, 201, await createGitTree.clone().text());
+assert.equal((await createGitTree.json()).sha, "fixture-tree-sha");
+const createGitCommit = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/git/commits", {
+  method: "POST", headers: { authorization: "Bearer " + key, "content-type": "application/json" },
+  body: JSON.stringify({ message: "Add transfer fixtures", tree: "fixture-tree-sha", parents: ["fixture-parent-sha"] }),
+});
+assert.equal(createGitCommit.status, 201, await createGitCommit.clone().text());
+assert.equal((await createGitCommit.json()).sha, "fixture-commit-sha");
+const updateGitRef = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/git/refs/heads/main", {
+  method: "PATCH", headers: { authorization: "Bearer " + key, "content-type": "application/json" },
+  body: JSON.stringify({ sha: "fixture-commit-sha", force: false }),
+});
+assert.equal(updateGitRef.status, 200, await updateGitRef.clone().text());
+assert.equal((await updateGitRef.json()).object.sha, "fixture-commit-sha");
+
 const releaseDownload = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/releases/assets/7", {
   headers: { authorization: "Bearer " + key, accept: "application/octet-stream", "x-token-proxy-transfer": "stream" },
 });
