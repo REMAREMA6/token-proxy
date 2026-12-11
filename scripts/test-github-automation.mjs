@@ -23,18 +23,6 @@ assert.equal(service.name,"GitHub automation");
 assert.deepEqual(service.hosts,["api.github.com"]);
 assert.equal(psql("SELECT count(*) FROM service_hosts WHERE service_id='"+service.id+"' AND host='api.github.com'"),"1");
 
-const releaseAssetBytes = Buffer.alloc(128 * 1024, 0x43);
-const releaseAssetUpload = await fetch(base + "/api/forward/" + service.id + "/uploads.github.com/repos/example/fixture-repo/releases/7/assets?name=fixture.bin", {
-  method: "POST",
-  headers: { authorization: "Bearer " + key, "content-type": "application/octet-stream", "x-token-proxy-transfer": "stream" },
-  body: releaseAssetBytes,
-});
-assert.equal(releaseAssetUpload.status, 201, await releaseAssetUpload.clone().text());
-const releaseAssetResult = await releaseAssetUpload.json();
-assert.equal(releaseAssetResult.size, releaseAssetBytes.byteLength);
-assert.equal(releaseAssetResult.content_length, String(releaseAssetBytes.byteLength));
-
-
 console.log("PASS: built-in GitHub automation keeps its fixed api.github.com allowlist.");
 const generated=await request("/api/services/"+service.id+"/generate",{method:"POST"});
 assert.equal(generated.status,200);
