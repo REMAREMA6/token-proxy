@@ -161,6 +161,7 @@ async function readControlBody(req) {
   } catch { return null; }
 }
 
+// The transfer control request is deliberately small; file bytes never enter this JSON body.
 export async function POST(req) {
   const input = await readControlBody(req);
   if (!input) return error(400, "Request body must be valid JSON and no larger than 32 KiB");
