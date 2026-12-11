@@ -44,11 +44,8 @@ async function mcpApi(service,host,path,key) {
   return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"api",service_id:service.id,service_key:key,host,method:"GET",path}}})});
 }
 
-const invalid=await request("/api/services",{method:"POST",body:JSON.stringify({proxy_id:fixture.proxyId,type:"automation",template:"sanity",project_id:"bad"})});
-assert.equal(invalid.status,400,"Sanity template must require a valid project ID");
-
-const sanity=await createService("sanity",{project_id:"abcdefgh"});
-assert.deepEqual(sanity.hosts,["api.sanity.io","abcdefgh.api.sanity.io"]);
+const sanity=await createService("sanity");
+assert.deepEqual(sanity.hosts,["api.sanity.io"],"Sanity service creation must not require or store a project ID");
 const sanityAccess=await generate(sanity);
 assert.match(sanityAccess.skill,/SANITY_AUTH_TOKEN/);
 assert.match(sanityAccess.skill,/api\.sanity\.io/);
@@ -60,8 +57,14 @@ assert.match(sanityAccess.skill,/proxy_request/);
 const sanityGlobal=await api(sanity,"api.sanity.io","/v2021-06-07/projects",sanityAccess.key);
 assert.equal(sanityGlobal.status,200,await sanityGlobal.clone().text());
 assert.equal((await sanityGlobal.json()).path,"/v2021-06-07/projects");
-const sanityProject=await api(sanity,"abcdefgh.api.sanity.io","/v2021-06-07/data/query/production?query=%2A",sanityAccess.key);
-assert.equal(sanityProject.status,200,await sanityProject.clone().text());
+const sanityProjectA=await api(sanity,"abcdefgh.api.sanity.io","/v2021-06-07/data/query/production?query=%2A",sanityAccess.key);
+assert.equal(sanityProjectA.status,200,await sanityProjectA.clone().text());
+const sanityProjectB=await api(sanity,"ijklmnop.api.sanity.io","/v2021-06-07/data/query/production?query=%2A",sanityAccess.key);
+assert.equal(sanityProjectB.status,200,await sanityProjectB.clone().text());
+const sanityInvalidProject=await api(sanity,"not-valid.api.sanity.io","/v2021-06-07/data/query/production?query=%2A",sanityAccess.key);
+assert.equal(sanityInvalidProject.status,403,"Sanity host exception must only accept valid project hostnames");
+const sanityExternalHost=await api(sanity,"example.com","/v2021-06-07/data/query/production?query=%2A",sanityAccess.key);
+assert.equal(sanityExternalHost.status,403,"Sanity template must not allow unrelated hosts");
 
 const mcpSanityApi=await mcpApi(sanity,"api.sanity.io","/v2021-06-07/projects",sanityAccess.key);
 assert.equal(mcpSanityApi.status,200);
