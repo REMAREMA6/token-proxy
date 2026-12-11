@@ -201,6 +201,13 @@ async function callProxy(args) {
   if (!validPath(path)) return textResult("Bad path. It must start with '/' and stay on the proxy's host.", true);
   const url = `${ownBase()}/api/forward/${encodeURIComponent(serviceId)}/${encodeURIComponent(host)}${path}`;
   const headers = { authorization: "Bearer " + serviceKey, accept: "application/json, text/plain;q=0.9, */*;q=0.5", "user-agent": "token-proxy-mcp" };
+  const apiPath = path.split("?")[0];
+  const githubBinaryRequest = host === "api.github.com" && (args.binary === true || args.range !== undefined);
+  if (githubBinaryRequest && /^\/repos\/[^/]+\/[^/]+\/releases\/assets\/\d+$/.test(apiPath)) {
+    headers.accept = "application/octet-stream";
+  } else if (githubBinaryRequest && /^\/repos\/[^/]+\/[^/]+\/contents\/.+$/.test(apiPath)) {
+    headers.accept = "application/vnd.github.raw+json";
+  }
   let body;
   if (args.body_base64 !== undefined) {
     if (!BODY_METHODS.includes(method) || (args.body !== undefined && args.body !== null)) {

@@ -91,6 +91,22 @@ assert.equal(releaseDownloadBytes.byteLength, 768 * 1024);
 assert.equal(createHmac("sha256", "fixture").update(releaseDownloadBytes).digest("hex"),
   createHmac("sha256", "fixture").update(Buffer.alloc(768 * 1024, 0x6b)).digest("hex"));
 
+const mcpReleaseDownload = await fetch(base + "/api/mcp", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "proxy_request", arguments: {
+    mode: "api", service_id: service.id, service_key: key, host: "api.github.com",
+    method: "GET", path: "/repos/example/fixture-repo/releases/assets/7", range: "bytes=0-524287",
+  } } }),
+});
+assert.equal(mcpReleaseDownload.status, 200, await mcpReleaseDownload.clone().text());
+const mcpReleasePayload = await mcpReleaseDownload.json();
+assert.equal(mcpReleasePayload.result.isError, false, JSON.stringify(mcpReleasePayload));
+assert.equal(mcpReleasePayload.result.content[1].type, "resource");
+const mcpReleaseBytes = Buffer.from(mcpReleasePayload.result.content[1].resource.blob, "base64");
+assert.equal(mcpReleaseBytes.byteLength, 512 * 1024);
+assert.equal(mcpReleaseBytes[0], 0x6b);
+
 const repositoryArchive = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/zipball/main", {
   headers: { authorization: "Bearer " + key, "x-token-proxy-transfer": "stream" },
 });
