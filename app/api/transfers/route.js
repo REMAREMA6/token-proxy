@@ -29,17 +29,17 @@ function validHost(host) {
 }
 function validPath(path) {
   if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") ||
-      path.length > 4096 || path.includes("#") || path.includes("\\\\")) return false;
+      path.length > 4096 || path.includes("#") || path.includes("\\")) return false;
   try {
     const decoded = decodeURIComponent(path);
-    return !decoded.split(/[/?]/).some((part) => part === "." || part === "..") &&
+    return !decoded.split(/[/?]/).some((part) => part === "." || part === "..") && !decoded.startsWith("//");
       !/^\\/*https?:/i.test(decoded);
   } catch { return false; }
 }
 function allowedByTemplate(service, host, role) {
   if (service.automation_template === "sanity") {
     return host === "cdn.sanity.io" && role === "source" ||
-      /^[a-z0-9]{8}\\.api\\.sanity\\.io$/.test(host) || host === "api.sanity.io";
+      host.split(".").length === 4 && host.endsWith(".api.sanity.io") && /^[a-z0-9]{8}$/.test(host.split(".")[0]) || host === "api.sanity.io";
   }
   if (service.automation_template === "github") {
     return host === "api.github.com" || role === "destination" && host === "uploads.github.com";
@@ -102,7 +102,7 @@ function approvedGithubDownload(url) {
     "release-assets.githubusercontent.com", "codeload.github.com", "raw.githubusercontent.com",
     "objects.githubusercontent.com", "objects-origin.githubusercontent.com",
     "github-releases.githubusercontent.com", "github-registry-files.githubusercontent.com",
-  ]).has(host) || /^[a-z0-9-]+\\.blob\\.core\\.windows\\.net$/.test(host);
+  ]).has(host) || host.endsWith(".blob.core.windows.net") && host.split(".").length === 5;
 }
 function hashAndLimit(source, maxBytes, controller) {
   const reader = source.getReader();
@@ -192,7 +192,7 @@ export async function POST(req) {
     const sourcePath = source.path.split("?")[0];
     let sourceAccept = "*/*";
     if (source.service.automation_template === "github") {
-      sourceAccept = /^\\/repos\\/[^/]+\\/[^/]+\\/releases\\/assets\\/\\d+$/.test(sourcePath)
+      sourceAccept = sourcePath.includes("/releases/assets/")
         ? "application/octet-stream"
         : /^\\/repos\\/[^/]+\\/[^/]+\\/contents\\/.+$/.test(sourcePath)
           ? "application/vnd.github.raw+json" : "application/vnd.github+json";
