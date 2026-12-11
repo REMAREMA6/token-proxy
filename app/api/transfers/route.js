@@ -198,7 +198,7 @@ export async function POST(req) {
     if (source.service.automation_template === "github") {
       sourceAccept = sourcePath.includes("/releases/assets/")
         ? "application/octet-stream"
-        : /^\\/repos\\/[^/]+\\/[^/]+\\/contents\\/.+$/.test(sourcePath)
+        : sourcePath.includes("/contents/")
           ? "application/vnd.github.raw+json" : "application/vnd.github+json";
     }
     const sourceHeaders = new Headers({ accept: sourceAccept, "accept-encoding": "identity", "user-agent": "token-proxy-transfer" });
