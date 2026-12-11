@@ -32,12 +32,14 @@ function textResult(text, isError = false) {
 
 const TOOL = {
   name: "proxy_request",
-  description: "Call an API or execute a command through a service. Use mode api with method/path, or mode command with command/args. For binary API uploads use body_base64 (up to 512 KiB per call); binary downloads return resource content up to 512 KiB per call and can use Range when the upstream supports it. Supply service_id, service_key and an exact allowed host. The real token is added server-side. Never repeat the service_key.",
+  description: "Call an API, execute a command, or coordinate a provider-to-provider streaming transfer. Transfer mode requires source and destination service credentials; the proxy streams bytes between providers without returning the file to the agent. Credentials are never returned.",
   inputSchema: {
     type: "object",
     properties: {
-      mode: { type: "string", enum: ["api", "command"], description: "Use api for HTTP requests (default), or command to execute a CLI command inside the service container." },
-      service_id: { type: "string", description: "The service UUID" },
+      mode: { type: "string", enum: ["api", "command", "transfer"], description: "Use api for HTTP requests, command for CLI execution, or transfer for an authorized provider-to-provider streaming copy." },
+      source: { type: "object", description: "Source endpoint for transfer mode.", properties: { service_id: {type:"string"}, service_key:{type:"string"}, host:{type:"string"}, path:{type:"string"} }, required:["service_id","service_key","host","path"], additionalProperties:false },
+      destination: { type: "object", description: "Destination endpoint for transfer mode.", properties: { service_id: {type:"string"}, service_key:{type:"string"}, host:{type:"string"}, path:{type:"string"}, method:{type:"string",enum:["POST","PUT"]} }, required:["service_id","service_key","host","path"], additionalProperties:false },
+      service_id: { type: "string", description: "The service UUID for API or command mode" },
       service_key: { type: "string", description: "The service key" },
       host: { type: "string", description: "An exact hostname from the service allowed-host list" },
       method: { type: "string", enum: METHODS, description: "HTTP method" },
@@ -57,7 +59,7 @@ const TOOL = {
       command: { type: "string", description: "Executable name for command mode, for example gh." },
       args: { type: "array", items: { type: "string" }, description: "Argument array for command mode. Do not use a shell command string." },
     },
-    required: ["service_id", "service_key", "host"],
+    required: [],
     additionalProperties: false,
   },
 };
@@ -170,6 +172,21 @@ function isTextual(contentType) {
 async function callProxy(args) {
   const { service_id: serviceId, service_key: serviceKey, host } = args || {};
   const mode = args?.mode || "api";
+  if (mode === "transfer") {
+    if (!args.source || !args.destination) return textResult("Transfer mode requires source and destination endpoint objects.", true);
+    const ac = new AbortController();
+    const configured = Number(process.env.TRANSFER_TIMEOUT_MS);
+    const timeout = Number.isSafeInteger(configured) && configured > 0 ? Math.min(configured, 15 * 60 * 1000) : 10 * 60 * 1000;
+    const timer = setTimeout(() => ac.abort(), timeout + 5000);
+    try {
+      const res = await fetch(ownBase() + "/api/transfers", { method: "POST", headers: { "content-type": "application/json", "user-agent": "token-proxy-mcp" }, body: JSON.stringify({source:args.source,destination:args.destination}), redirect: "manual", signal: ac.signal });
+      const result = await res.json().catch(() => null);
+      if (!res.ok) return textResult("Transfer failed: HTTP " + res.status + "\n" + JSON.stringify(result || {}), true);
+      return textResult("Transfer completed: " + JSON.stringify(result));
+    } catch (e) {
+      return textResult(e?.name === "AbortError" ? "The provider-to-provider transfer timed out." : "The provider-to-provider transfer failed.", true);
+    } finally { clearTimeout(timer); }
+  }
   if (!validServiceId(serviceId)) return textResult("Bad service_id.", true);
   if (!validServiceKey(serviceKey)) return textResult("Bad service_key.", true);
   if (!validHost(host)) return textResult("Bad host.", true);
@@ -194,7 +211,7 @@ async function callProxy(args) {
       return textResult(e?.name === "AbortError" ? "The command request took too long." : "The command request failed.", true);
     } finally { clearTimeout(timer); }
   }
-  if (mode !== "api") return textResult("Unsupported mode. Use 'api' or 'command'.", true);
+  if (mode !== "api") return textResult("Unsupported mode. Use 'api', 'command' or 'transfer'.", true);
   const { path } = args || {};
   const method = String(args?.method || "").toUpperCase();
   if (!METHODS.includes(method)) return textResult(`Unsupported method: ${method || "(none)"}`, true);
