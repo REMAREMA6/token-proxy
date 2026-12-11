@@ -138,7 +138,7 @@ for (const [index, chunk] of [uploadChunkA, uploadChunkB].entries()) {
   assert.equal(chunkUploadResponse.status, 200, await chunkUploadResponse.clone().text());
   const chunkUploadPayload = await chunkUploadResponse.json();
   assert.equal(chunkUploadPayload.result.isError, false, JSON.stringify(chunkUploadPayload));
-  const chunkUploadResult = JSON.parse(chunkUploadPayload.result.content[0].text.replace(/^HTTP 200\\n/, ""));
+  const chunkUploadResult = JSON.parse(chunkUploadPayload.result.content[0].text.substring(9));
   assert.equal(chunkUploadResult.received_bytes, 256 * 1024);
   assert.equal(chunkUploadResult.content_range, "bytes " + start + "-" + end + "/524288");
 }
