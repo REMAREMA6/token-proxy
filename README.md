@@ -117,7 +117,7 @@ Use synthetic credentials and an isolated test database. Never run destructive t
 
 ## Deploy
 
-The app is hosted on Render as a Docker web service. Push to `main` to trigger the configured deployment. Configure `DATABASE_URL`, `MASTER_KEY` and `SESSION_SECRET` in the Render service environment. The container applies migration 003 before serving requests. Users configure their own AI provider credentials inside the app.
+The app is hosted on Render as a Docker web service. Push to `main` to trigger the configured deployment. Configure `DATABASE_URL`, `MASTER_KEY` and `SESSION_SECRET` in the Render service environment. The container applies migrations 001–005 before serving requests. Users configure their own AI provider credentials inside the app.
 
 ## Legacy route
 
