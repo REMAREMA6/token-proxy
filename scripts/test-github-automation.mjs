@@ -34,6 +34,12 @@ assert.match(file,/MCP fallback/);
 assert.match(file,/Both access paths support \*\*API requests and command requests\*\*/);
 assert.match(file,/### Direct HTTP request formats/);
 assert.match(file,/Large file transfer:/);
+assert.match(file,/### Download repository files and binary assets/);
+assert.match(file,/application\\.vnd\\.github\\.raw\\+json/);
+assert.match(file,/releases\\/assets\\/ASSET_ID/);
+assert.match(file,/actions\\/artifacts\\/ARTIFACT_ID\\/zip/);
+assert.match(file,/strips the GitHub Authorization header/);
+
 assert.match(file,/x-token-proxy-transfer: stream/);
 assert.match(file,/MCP binary responses are returned as resource content/);
 assert.match(file,/body_base64/);
