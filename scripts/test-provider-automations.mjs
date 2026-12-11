@@ -85,7 +85,7 @@ const cloudflareVersion=await command(cloudflare,"api.cloudflare.com","wrangler"
 assert.equal(cloudflareVersion.status,200,await cloudflareVersion.clone().text());
 const cloudflareVersionResult=await cloudflareVersion.json();
 assert.equal(cloudflareVersionResult.exit_code,0);
-assert.match(cloudflareVersionResult.stdout,/wrangler/i);
+assert.match(cloudflareVersionResult.stdout,/\\d+\\.\\d+/);
 const cloudflareEnv=await command(cloudflare,"api.cloudflare.com","node",["-e","process.stdout.write(process.env.CLOUDFLARE_API_TOKEN===process.env.TOKEN?'cloudflare-env-ok':'missing')"],cloudflareAccess.key);
 assert.equal(cloudflareEnv.status,200);
 assert.equal((await cloudflareEnv.json()).stdout,"cloudflare-env-ok");
