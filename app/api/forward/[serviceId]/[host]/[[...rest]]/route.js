@@ -94,7 +94,14 @@ function redactTextStream(source, token) {
     transform(chunk, controller) {
       const decoded = decoder.decode(chunk, { stream: true });
       const combined = pending + decoded;
-      const splitAt = Math.max(0, combined.length - keep);
+      let splitAt = Math.max(0, combined.length - keep);
+      // Do not cut through a possible token prefix at the chunk boundary.
+      for (let overlap = Math.min(keep, splitAt); overlap > 0; overlap--) {
+        if (token.startsWith(combined.slice(splitAt - overlap, splitAt))) {
+          splitAt -= overlap;
+          break;
+        }
+      }
       const safe = combined.slice(0, splitAt).split(token).join("[REDACTED]");
       pending = combined.slice(splitAt);
       if (safe) controller.enqueue(encoder.encode(safe));
