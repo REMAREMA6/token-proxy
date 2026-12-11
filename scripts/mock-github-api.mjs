@@ -22,6 +22,7 @@ if(req.url==="/stream/redact"){res.statusCode=200;res.setHeader("content-type","
  if(req.url==="/client/v4/accounts/0123456789abcdef0123456789abcdef/r2/buckets/fixture-bucket/objects/large.bin"&&req.method==="PUT"){res.statusCode=200;res.end(JSON.stringify({success:true,result:{key:"large.bin",size:Buffer.byteLength(body)}}));return;}
  if(req.url==="/client/v4/accounts/0123456789abcdef0123456789abcdef/r2/buckets/fixture-bucket/objects/large.bin"&&req.method==="GET"){res.statusCode=200;res.setHeader("content-type","application/octet-stream");res.setHeader("content-length",512*1024);res.end(Buffer.alloc(512*1024,0x72));return;}
  if(req.url.startsWith("/user/repos")){res.statusCode=200;res.end(JSON.stringify([{id:1,name:"fixture-repo",full_name:"example/fixture-repo",private:false}]));return;}
+ if(req.url==="/repos/example/fixture-repo/contents/agent-note.txt"&&req.method==="PUT"){let parsed={};try{parsed=JSON.parse(body);}catch{}if(parsed.message!=="Create agent note"||parsed.content!==Buffer.from("proxy upload fixture").toString("base64")||parsed.branch!=="main"){res.statusCode=422;res.end(JSON.stringify({message:"Invalid Contents API fixture"}));return;}res.statusCode=201;res.end(JSON.stringify({content:{path:"agent-note.txt",sha:"fixture-content-sha"},commit:{message:parsed.message}}));return;}
  if(req.url==="/repos/example/fixture-repo/issues"&&req.method==="POST"){
   let parsed={};try{parsed=JSON.parse(body);}catch{}
   if(parsed.title!=="Approved test issue"){res.statusCode=422;res.end(JSON.stringify({message:"Validation Failed"}));return;}
