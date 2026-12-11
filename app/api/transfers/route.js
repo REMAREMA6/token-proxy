@@ -33,7 +33,6 @@ function validPath(path) {
   try {
     const decoded = decodeURIComponent(path);
     return !decoded.split(/[/?]/).some((part) => part === "." || part === "..") && !decoded.startsWith("//");
-      !/^\\/*https?:/i.test(decoded);
   } catch { return false; }
 }
 function allowedByTemplate(service, host, role) {
