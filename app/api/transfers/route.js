@@ -6,6 +6,8 @@ import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// Streams an authenticated source provider response directly into a separately authorized destination.
+
 const MAX_BYTES = Math.min(
   Number.isSafeInteger(Number(process.env.TRANSFER_MAX_BYTES)) && Number(process.env.TRANSFER_MAX_BYTES) > 0
     ? Number(process.env.TRANSFER_MAX_BYTES) : 1024 * 1024 * 1024,
