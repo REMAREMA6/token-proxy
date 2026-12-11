@@ -106,7 +106,7 @@ function approvedGithubDownload(url) {
     "github-releases.githubusercontent.com", "github-registry-files.githubusercontent.com",
   ]).has(host) || host.endsWith(".blob.core.windows.net") && host.split(".").length === 5;
 }
-function hashAndLimit(source, maxBytes, controller) {
+function hashAndLimit(source, maxBytes, controller, onLimit = () => {}) {
   const reader = source.getReader();
   const hash = createHash("sha256");
   let bytes = 0;
@@ -122,6 +122,7 @@ function hashAndLimit(source, maxBytes, controller) {
         }
         bytes += part.value.byteLength;
         if (bytes > maxBytes) {
+          onLimit();
           await reader.cancel("Transfer size limit exceeded").catch(() => {});
           controller.abort();
           target.error(new RangeError("Transfer size limit exceeded"));
@@ -192,6 +193,7 @@ export async function POST(req) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   let sourceResponse;
+  let exceededLimit = false;
   try {
     const sourcePath = source.path.split("?")[0];
     let sourceAccept = "*/*";
@@ -234,7 +236,7 @@ export async function POST(req) {
     });
     if (dst.token) destinationHeaders.set("authorization", `Bearer ${dst.token}`);
     if (sourceLength !== null) destinationHeaders.set("content-length", String(sourceLength));
-    const limited = hashAndLimit(sourceResponse.body, MAX_BYTES, abort);
+    const limited = hashAndLimit(sourceResponse.body, MAX_BYTES, abort, () => { exceededLimit = true; });
     const destinationResponse = await fetch(destinationUrl, {
       method: destination.method || "PUT", headers: destinationHeaders, body: limited.stream,
       duplex: "half", redirect: "manual", signal: abort.signal,
@@ -262,7 +264,7 @@ export async function POST(req) {
       checksum_verified: false,
     });
   } catch (e) {
-    if (e instanceof RangeError || e?.cause instanceof RangeError) return error(413, "Transfer exceeds the configured size limit");
+    if (exceededLimit || e instanceof RangeError || e?.cause instanceof RangeError) return error(413, "Transfer exceeds the configured size limit");
     return error(e?.name === "AbortError" ? 504 : 502, e?.name === "AbortError" ? "Transfer timed out" : "Provider transfer failed");
   } finally {
     abort.abort();
