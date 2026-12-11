@@ -48,7 +48,7 @@ assert.match(firstFile, /Direct proxy access first/);
 assert.match(firstFile, /MCP fallback/);
 assert.match(firstFile, /Both access paths support \*\*API requests and command requests\*\*/);
 assert.match(firstFile, /### Direct HTTP request formats/);
-assert.match(firstFile, /Large file transfer \(direct HTTP only for now\)/);
+assert.match(firstFile, /Large file transfer:/);
 assert.match(firstFile, /x-token-proxy-transfer: stream/);
 assert.match(firstFile, /MCP binary responses are returned as resource content/);
 assert.match(firstFile, /body_base64/);
