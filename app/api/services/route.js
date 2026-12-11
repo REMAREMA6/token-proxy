@@ -23,18 +23,34 @@ export async function POST(req) {
   if (!uid) return Response.json({ error: "Session expired. Please log in again." }, { status: 401 });
   let body; try { body = await req.json(); } catch { return Response.json({ error: "Bad JSON" }, { status: 400 }); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return Response.json({ error: "Request body must be an object" }, { status: 400 });
-  const allowedFields = ["name","proxy_id","hosts","user_instructions","extra_info","type","template"];
+  const allowedFields = ["name", "proxy_id", "hosts", "user_instructions", "extra_info", "type", "template", "project_id"];
   if (Object.keys(body).some((key) => !allowedFields.includes(key))) return Response.json({ error: "Unexpected field." }, { status: 400 });
   if (typeof body.proxy_id !== "string" || (body.user_instructions != null && typeof body.user_instructions !== "string") || (body.extra_info != null && typeof body.extra_info !== "string")) return Response.json({ error: "Invalid field type." }, { status: 400 });
-  const template = body.template === "github" ? "github" : "custom";
-  if (template === "github" && Object.keys(body).some((key) => !["proxy_id", "type", "template"].includes(key))) return Response.json({ error: "The built-in GitHub automation is fixed; only choose its proxy." }, { status: 400 });
-  const type = template === "github" || body.type === "automation" ? "automation" : "direct";
-  if (body.type != null && !["direct","automation"].includes(body.type)) return Response.json({ error: "Invalid service type." }, { status: 400 });
-  if (template === "github" && body.type != null && body.type !== "automation") return Response.json({ error: "GitHub automation must be an automation service." }, { status: 400 });
-  const name = template === "github" ? "GitHub automation" : String(body.name || "").trim().slice(0,100);
-  const hosts = template === "github" ? ["api.github.com"] : cleanHosts(body.hosts);
-  const instructions = template === "github" ? "" : String(body.user_instructions || "").slice(0,12000);
-  const extra = template === "github" ? "" : String(body.extra_info || "").slice(0,12000);
+  const template = body.template == null ? "custom" : body.template;
+  if (!["custom", "github", "sanity", "cloudflare"].includes(template)) return Response.json({ error: "Invalid automation template." }, { status: 400 });
+  const builtIn = template !== "custom";
+  if (builtIn && body.type != null && body.type !== "automation") return Response.json({ error: "Built-in provider services must be automation services." }, { status: 400 });
+  if (builtIn && Object.keys(body).some((key) => !["proxy_id", "type", "template", ...(template === "sanity" ? ["project_id"] : [])].includes(key))) return Response.json({ error: "Built-in provider automation settings are fixed." }, { status: 400 });
+  if (body.type != null && !["direct", "automation"].includes(body.type)) return Response.json({ error: "Invalid service type." }, { status: 400 });
+
+  let name, hosts, type;
+  if (template === "github") {
+    name = "GitHub automation"; hosts = ["api.github.com"]; type = "automation";
+  } else if (template === "cloudflare") {
+    name = "Cloudflare automation"; hosts = ["api.cloudflare.com"]; type = "automation";
+  } else if (template === "sanity") {
+    const projectId = typeof body.project_id === "string" ? body.project_id.trim().toLowerCase() : "";
+    if (!/^[a-z0-9]{8}$/.test(projectId)) return Response.json({ error: "Enter the 8-character Sanity project ID." }, { status: 400 });
+    name = "Sanity automation";
+    hosts = ["api.sanity.io", `${projectId}.api.sanity.io`];
+    type = "automation";
+  } else {
+    name = String(body.name || "").trim().slice(0, 100);
+    hosts = cleanHosts(body.hosts);
+    type = body.type === "automation" ? "automation" : "direct";
+  }
+  const instructions = builtIn ? "" : String(body.user_instructions || "").slice(0, 12000);
+  const extra = builtIn ? "" : String(body.extra_info || "").slice(0, 12000);
   if (!name || /[\r\n]/.test(name)) return Response.json({ error: "Enter a single-line service name." }, { status: 400 });
   if (!hosts) return Response.json({ error: "Add between 1 and 20 valid hostnames." }, { status: 400 });
   const [created] = await sql`INSERT INTO services(user_id,name,type,automation_template,proxy_id,user_instructions,extra_info)
