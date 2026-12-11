@@ -66,6 +66,19 @@ assert.equal(sanityInvalidProject.status,403,"Sanity host exception must only ac
 const sanityExternalHost=await api(sanity,"example.com","/v2021-06-07/data/query/production?query=%2A",sanityAccess.key);
 assert.equal(sanityExternalHost.status,403,"Sanity template must not allow unrelated hosts");
 
+const sanityAssetBytes=Buffer.alloc(2*1024*1024,0x4a);
+const sanityAssetUpload=await fetch(base+"/api/forward/"+sanity.id+"/abcdefgh.api.sanity.io/v2024-06-24/assets/files/testdataset?filename=large.bin",{method:"POST",headers:{authorization:"Bearer "+sanityAccess.key,"content-type":"application/octet-stream","x-token-proxy-transfer":"stream"},body:sanityAssetBytes});
+assert.equal(sanityAssetUpload.status,200,await sanityAssetUpload.clone().text());
+const sanityAssetResult=await sanityAssetUpload.json();
+assert.equal(sanityAssetResult.document.size,sanityAssetBytes.byteLength);
+const sanityCdnDownload=await fetch(base+"/api/forward/"+sanity.id+"/cdn.sanity.io/files/abcdefgh/testdataset/file-fixture.bin",{headers:{authorization:"Bearer "+sanityAccess.key,"x-token-proxy-transfer":"stream"}});
+assert.equal(sanityCdnDownload.status,200,await sanityCdnDownload.clone().text());
+const sanityCdnBytes=Buffer.from(await sanityCdnDownload.arrayBuffer());
+assert.equal(sanityCdnBytes.byteLength,512*1024);
+assert.equal(sanityCdnBytes[0],0x71);
+const sanityCdnWrite=await fetch(base+"/api/forward/"+sanity.id+"/cdn.sanity.io/files/abcdefgh/testdataset/file-fixture.bin",{method:"POST",headers:{authorization:"Bearer "+sanityAccess.key,"content-type":"application/octet-stream"},body:"blocked"});
+assert.equal(sanityCdnWrite.status,405,"Sanity CDN host must remain read-only");
+
 const mcpSanityApi=await mcpApi(sanity,"api.sanity.io","/v2021-06-07/projects",sanityAccess.key);
 assert.equal(mcpSanityApi.status,200);
 const mcpSanityApiResult=await mcpSanityApi.json();
@@ -95,6 +108,17 @@ assert.match(cloudflareAccess.skill,/mode: "command"/);
 const cloudflareApi=await api(cloudflare,"api.cloudflare.com","/client/v4/user/tokens/verify",cloudflareAccess.key);
 assert.equal(cloudflareApi.status,200,await cloudflareApi.clone().text());
 assert.equal((await cloudflareApi.json()).path,"/client/v4/user/tokens/verify");
+
+const cloudflareR2Path="/client/v4/accounts/0123456789abcdef0123456789abcdef/r2/buckets/fixture-bucket/objects/large.bin";
+const cloudflareR2Bytes=Buffer.alloc(2*1024*1024,0x4b);
+const cloudflareR2Upload=await fetch(base+"/api/forward/"+cloudflare.id+"/api.cloudflare.com"+cloudflareR2Path,{method:"PUT",headers:{authorization:"Bearer "+cloudflareAccess.key,"content-type":"application/octet-stream","x-token-proxy-transfer":"stream"},body:cloudflareR2Bytes});
+assert.equal(cloudflareR2Upload.status,200,await cloudflareR2Upload.clone().text());
+assert.equal((await cloudflareR2Upload.json()).result.size,cloudflareR2Bytes.byteLength);
+const cloudflareR2Download=await fetch(base+"/api/forward/"+cloudflare.id+"/api.cloudflare.com"+cloudflareR2Path,{headers:{authorization:"Bearer "+cloudflareAccess.key,"x-token-proxy-transfer":"stream"}});
+assert.equal(cloudflareR2Download.status,200,await cloudflareR2Download.clone().text());
+const cloudflareR2Downloaded=Buffer.from(await cloudflareR2Download.arrayBuffer());
+assert.equal(cloudflareR2Downloaded.byteLength,512*1024);
+assert.equal(cloudflareR2Downloaded[0],0x72);
 const mcpCloudflareApi=await mcpApi(cloudflare,"api.cloudflare.com","/client/v4/user/tokens/verify",cloudflareAccess.key);
 assert.equal(mcpCloudflareApi.status,200);
 const mcpCloudflareApiResult=await mcpCloudflareApi.json();
