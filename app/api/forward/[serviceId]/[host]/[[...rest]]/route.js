@@ -56,11 +56,11 @@ function isGithubDownloadRequest(method, path, accept) {
 function approvedGithubDownloadUrl(location, testOrigin) {
   let url;
   try { url = new URL(location); } catch { return null; }
-  if (url.username || url.password || url.hash || url.port && url.port !== "443") return null;
+  if (url.username || url.password || url.hash) return null;
   // CI may use a local mock origin. It is accepted only when it is exactly the
   // configured test upstream origin; production always requires HTTPS.
   if (testOrigin && url.origin === testOrigin) return url;
-  if (url.protocol !== "https:") return null;
+  if (url.protocol !== "https:" || url.port && url.port !== "443") return null;
   const host = url.hostname.toLowerCase();
   const exactHosts = new Set([
     "release-assets.githubusercontent.com",
@@ -260,7 +260,7 @@ async function run(req, ctx) {
       let redirects = 0;
       while ([301, 302, 303, 307, 308].includes(upstream.status) && redirects < 3) {
         const location = upstream.headers.get("location");
-        const testOrigin = process.env.NODE_ENV === "test" ? origin : null;
+        const testOrigin = process.env.TEST_UPSTREAM_ORIGIN ? origin : null;
         const redirectTarget = location && approvedGithubDownloadUrl(location, testOrigin);
         if (!redirectTarget) break;
         await upstream.body?.cancel().catch(() => {});
