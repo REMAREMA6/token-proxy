@@ -79,7 +79,7 @@ const customFile=await request("/api/services/"+customService.id+"/generate",{me
 assert.equal(customFile.status,200);
 const customSkill=await customFile.text();
 assert.ok(customSkill.includes("My own automation instructions."));
-assert.match(customSkill,/## Access selection/);
+assert.match(customSkill,/### Choose the access path/);
 assert.match(customSkill,/Direct proxy access first/);
 assert.match(customSkill,/MCP fallback/);
 assert.match(customSkill,/Both access paths support \*\*API requests and command requests\*\*/);
