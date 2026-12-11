@@ -85,6 +85,22 @@ assert.equal(releaseDownloadBytes.byteLength, 768 * 1024);
 assert.equal(createHmac("sha256", "fixture").update(releaseDownloadBytes).digest("hex"),
   createHmac("sha256", "fixture").update(Buffer.alloc(768 * 1024, 0x6b)).digest("hex"));
 
+const repositoryArchive = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/zipball/main", {
+  headers: { authorization: "Bearer " + key, "x-token-proxy-transfer": "stream" },
+});
+assert.equal(repositoryArchive.status, 200, await repositoryArchive.clone().text());
+const archiveBytes = Buffer.from(await repositoryArchive.arrayBuffer());
+assert.equal(archiveBytes.byteLength, 256 * 1024);
+assert.equal(archiveBytes[0], 0x61);
+
+const rawRepositoryFile = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/contents/large.bin", {
+  headers: { authorization: "Bearer " + key, accept: "application/vnd.github.raw+json", "x-token-proxy-transfer": "stream" },
+});
+assert.equal(rawRepositoryFile.status, 200, await rawRepositoryFile.clone().text());
+const rawFileBytes = Buffer.from(await rawRepositoryFile.arrayBuffer());
+assert.equal(rawFileBytes.byteLength, 128 * 1024);
+assert.equal(rawFileBytes[0], 0x62);
+
 const untrustedArtifactRedirect = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/actions/artifacts/99/zip", {
   headers: { authorization: "Bearer " + key, "x-token-proxy-transfer": "stream" },
 });

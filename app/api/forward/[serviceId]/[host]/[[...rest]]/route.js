@@ -51,7 +51,11 @@ function isGithubDownloadRequest(method, path, accept) {
   if (/^\/repos\/[^/]+\/[^/]+\/releases\/assets\/\d+$/.test(path)) {
     return /application\/octet-stream/i.test(accept || "");
   }
-  return /^\/repos\/[^/]+\/[^/]+\/actions\/artifacts\/\d+\/zip$/.test(path);
+  if (/^\/repos\/[^/]+\/[^/]+\/contents\/.+$/.test(path)) {
+    return /application\/vnd\.github\.raw(?:\+json)?/i.test(accept || "");
+  }
+  return /^\/repos\/[^/]+\/[^/]+\/actions\/artifacts\/\d+\/zip$/.test(path) ||
+    /^\/repos\/[^/]+\/[^/]+\/(?:zipball|tarball)(?:\/.*)?$/.test(path);
 }
 function approvedGithubDownloadUrl(location, testOrigin) {
   let url;
@@ -64,6 +68,8 @@ function approvedGithubDownloadUrl(location, testOrigin) {
   const host = url.hostname.toLowerCase();
   const exactHosts = new Set([
     "release-assets.githubusercontent.com",
+    "codeload.github.com",
+    "raw.githubusercontent.com",
     "objects.githubusercontent.com",
     "objects-origin.githubusercontent.com",
     "github-releases.githubusercontent.com",

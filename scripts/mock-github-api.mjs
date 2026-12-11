@@ -28,6 +28,10 @@ if(req.url==="/stream/redact"){res.statusCode=200;res.setHeader("content-type","
  }
  if(req.url==="/repos/example/fixture-repo/releases/assets/7"&&req.method==="GET"&&/application\/octet-stream/i.test(req.headers.accept||"")){res.statusCode=302;res.setHeader("location","http://127.0.0.1:4010/stream/download-final");res.end("");return;}
  if(req.url==="/repos/example/fixture-repo/actions/artifacts/99/zip"){res.statusCode=302;res.setHeader("location","https://example.com/untrusted-artifact.zip");res.end("");return;}
+ if(req.url==="/repos/example/fixture-repo/zipball/main"){res.statusCode=302;res.setHeader("location","http://127.0.0.1:4010/stream/archive-final");res.end("");return;}
+ if(req.url==="/repos/example/fixture-repo/contents/large.bin"&&/application\/vnd\.github\.raw\+json/i.test(req.headers.accept||"")){res.statusCode=302;res.setHeader("location","http://127.0.0.1:4010/stream/raw-final");res.end("");return;}
+ if(req.url==="/stream/archive-final"||req.url==="/stream/raw-final"){if(req.headers.authorization){res.statusCode=400;res.end(JSON.stringify({error:"authorization header must not reach signed download host"}));return;}res.statusCode=200;res.setHeader("content-type","application/octet-stream");res.end(Buffer.alloc(req.url.includes("archive")?256*1024:128*1024,req.url.includes("archive")?0x61:0x62));return;}
+
  if(req.url==="/repos/example/fixture-repo/releases/assets/8"&&req.method==="GET"&&/application\/octet-stream/i.test(req.headers.accept||"")){res.statusCode=302;res.setHeader("location","http://127.0.0.1:4010/stream/redirect-hop-1");res.end("");return;}
  if(/^\/stream\/redirect-hop-\d+$/.test(req.url)){const hop=Number(req.url.split("-").at(-1));res.statusCode=302;res.setHeader("location","http://127.0.0.1:4010/stream/redirect-hop-"+(hop+1));res.end("");return;}
 
