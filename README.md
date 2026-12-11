@@ -91,7 +91,7 @@ Provider limits remain lower than the generic proxy ceiling where applicable: st
 | Service instructions and extra information | Saved with the service |
 | Request activity | Method, path, status and time; no request headers or bodies |
 
-Other protections include owner-scoped management routes, host allowlisting, no automatic redirect following, token scrubbing from responses, request/response size limits, timeouts and rate limits. Existing legacy `/p/<proxy-id>/...` proxy links remain supported so previously issued files continue to work.
+Other protections include owner-scoped management routes, host allowlisting, no unrestricted redirect following (only narrowly approved GitHub binary-download redirects are followed), token scrubbing from responses, request/response size limits, timeouts and rate limits. Existing legacy `/p/<proxy-id>/...` proxy links remain supported so previously issued files continue to work.
 
 ## Environment
 
