@@ -32,7 +32,7 @@ function validPath(path) {
       path.length > 4096 || path.includes("#") || path.includes("\\")) return false;
   try {
     const decoded = decodeURIComponent(path);
-    return !decoded.split(/[/?]/).some((part) => part === "." || part === "..") && !decoded.startsWith("//");
+    return !decoded.includes("\\") && !decoded.split(/[/?]/).some((part) => part === "." || part === "..") && !decoded.startsWith("//");
   } catch { return false; }
 }
 function allowedByTemplate(service, host, role) {
@@ -242,13 +242,13 @@ export async function POST(req) {
     }
     await destinationResponse.body?.cancel().catch(() => {});
     const integrity = limited.result();
-    if (sourceLength !== null && integrity.bytes !== sourceLength) {
+    if (integrity.sha256 === null || sourceLength !== null && integrity.bytes !== sourceLength) {
       return error(502, "Transfer byte count did not match the source response");
     }
     await sql`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
       VALUES (${src.service.proxy_id}, ${source.service_id}, 'GET', ${source.path}, ${sourceResponse.status})`;
     await sql`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
-      VALUES (${dst.service.proxy_id}, ${destination.service_id}, 'PUT', ${destination.path}, ${destinationResponse.status})`;
+      VALUES (${dst.service.proxy_id}, ${destination.service_id}, ${destination.method || "PUT"}, ${destination.path}, ${destinationResponse.status})`;
     return Response.json({
       ok: true,
       source_status: sourceResponse.status,
