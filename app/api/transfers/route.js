@@ -1,0 +1,230 @@
+import { createHash } from "node:crypto";
+import { sql } from "@/lib/db";
+import { openToken } from "@/lib/crypto";
+import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const MAX_BYTES = Math.min(
+  Number.isSafeInteger(Number(process.env.TRANSFER_MAX_BYTES)) && Number(process.env.TRANSFER_MAX_BYTES) > 0
+    ? Number(process.env.TRANSFER_MAX_BYTES) : 1024 * 1024 * 1024,
+  1024 * 1024 * 1024,
+);
+const TIMEOUT_MS = Math.min(
+  Number.isSafeInteger(Number(process.env.TRANSFER_TIMEOUT_MS)) && Number(process.env.TRANSFER_TIMEOUT_MS) > 0
+    ? Number(process.env.TRANSFER_TIMEOUT_MS) : 10 * 60 * 1000,
+  15 * 60 * 1000,
+);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function error(status, message) {
+  return Response.json({ error: message }, { status });
+}
+function validHost(host) {
+  return typeof host === "string" && host.length <= 253 && host === host.toLowerCase() &&
+    !host.endsWith(".") && host.split(".").every((part) =>
+      part.length > 0 && part.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(part));
+}
+function validPath(path) {
+  if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") ||
+      path.length > 4096 || path.includes("#") || path.includes("\\\\")) return false;
+  try {
+    const decoded = decodeURIComponent(path);
+    return !decoded.split(/[/?]/).some((part) => part === "." || part === "..") &&
+      !/^\\/*https?:/i.test(decoded);
+  } catch { return false; }
+}
+function allowedByTemplate(service, host, role) {
+  if (service.automation_template === "sanity") {
+    return host === "cdn.sanity.io" && role === "source" ||
+      /^[a-z0-9]{8}\\.api\\.sanity\\.io$/.test(host) || host === "api.sanity.io";
+  }
+  if (service.automation_template === "github") {
+    return host === "api.github.com" || role === "destination" && host === "uploads.github.com";
+  }
+  if (service.automation_template === "cloudflare") return host === "api.cloudflare.com";
+  return false;
+}
+async function authorize(serviceId, key, host, role) {
+  if (!UUID.test(serviceId || "") || typeof key !== "string" || !/^px_live_[A-Za-z0-9_-]{16,200}$/.test(key) || !validHost(host)) {
+    return { error: error(400, "Invalid service credentials or host") };
+  }
+  const digest = hashProxyKey(key).toString("hex");
+  const keys = await sql`SELECT id, encode(key_hash, 'hex') AS kh FROM service_keys
+    WHERE service_id = ${serviceId} AND revoked_at IS NULL`;
+  let keyId = null;
+  for (const row of keys) if (safeEqualHex(digest, row.kh)) { keyId = row.id; break; }
+  if (!keyId) return { error: error(401, "Invalid or revoked service key") };
+
+  const [service] = await sql`SELECT s.id, s.user_id, s.proxy_id, s.automation_template, p.is_active
+    FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = ${serviceId}`;
+  if (!service) return { error: error(404, "Service not found") };
+  if (!service.is_active) return { error: error(403, "Service is switched off") };
+  const [hostRow] = await sql`SELECT host FROM service_hosts
+    WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
+  if (!hostRow && !allowedByTemplate(service, host, role)) return { error: error(403, "Host is not allowed for this service") };
+  if (service.automation_template === "sanity" && host === "cdn.sanity.io" && role !== "source") {
+    return { error: error(403, "Sanity CDN is read-only") };
+  }
+
+  let token = null;
+  if (!(service.automation_template === "sanity" && host === "cdn.sanity.io")) {
+    const [secret] = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
+      encode(nonce, 'hex') AS nonce, encode(auth_tag, 'hex') AS auth_tag,
+      encode(encrypted_dek, 'hex') AS encrypted_dek, key_version
+      FROM secrets WHERE proxy_id = ${service.proxy_id}`;
+    if (!secret) return { error: error(500, "Provider credential is not configured") };
+    try {
+      token = openToken({
+        ciphertext: Buffer.from(secret.ciphertext, "hex"),
+        nonce: Buffer.from(secret.nonce, "hex"),
+        authTag: Buffer.from(secret.auth_tag, "hex"),
+        encryptedDek: Buffer.from(secret.encrypted_dek, "hex"),
+        keyVersion: secret.key_version,
+      }, service.proxy_id);
+    } catch { return { error: error(500, "Could not decrypt provider credential") }; }
+  }
+  await sql`UPDATE service_keys SET last_used_at = now() WHERE id = ${keyId}`;
+  return { service, token };
+}
+function upstreamUrl(host, path) {
+  return new URL(path, `https://${host}`);
+}
+function approvedGithubDownload(url) {
+  if (url.protocol !== "https:" || url.username || url.password || url.hash || (url.port && url.port !== "443")) return false;
+  const host = url.hostname.toLowerCase();
+  return new Set([
+    "release-assets.githubusercontent.com", "codeload.github.com", "raw.githubusercontent.com",
+    "objects.githubusercontent.com", "objects-origin.githubusercontent.com",
+    "github-releases.githubusercontent.com", "github-registry-files.githubusercontent.com",
+  ]).has(host) || /^[a-z0-9-]+\\.blob\\.core\\.windows\\.net$/.test(host);
+}
+function hashAndLimit(source, maxBytes, controller) {
+  const reader = source.getReader();
+  const hash = createHash("sha256");
+  let bytes = 0;
+  let ended = false;
+  const stream = new ReadableStream({
+    async pull(target) {
+      try {
+        const part = await reader.read();
+        if (part.done) {
+          ended = true;
+          target.close();
+          return;
+        }
+        bytes += part.value.byteLength;
+        if (bytes > maxBytes) {
+          await reader.cancel("Transfer size limit exceeded").catch(() => {});
+          controller.abort();
+          target.error(new RangeError("Transfer size limit exceeded"));
+          return;
+        }
+        hash.update(part.value);
+        target.enqueue(part.value);
+      } catch (e) { target.error(e); }
+    },
+    async cancel(reason) {
+      try { await reader.cancel(reason); } finally { ended = true; }
+    },
+  });
+  return { stream, result: () => ({ bytes, sha256: ended ? hash.digest("hex") : null }) };
+}
+
+export async function POST(req) {
+  let input;
+  try { input = await req.json(); } catch { return error(400, "Request body must be valid JSON"); }
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some((key) => !["source", "destination"].includes(key)) ||
+      !input.source || !input.destination) return error(400, "Provide source and destination objects");
+  const { source, destination } = input;
+  if (!["source", "destination"].every((role) => {
+    const item = role === "source" ? source : destination;
+    return item && typeof item === "object" && !Array.isArray(item) &&
+      Object.keys(item).every((key) => ["service_id", "service_key", "host", "path"].includes(key)) &&
+      typeof item.service_id === "string" && typeof item.service_key === "string" &&
+      typeof item.host === "string" && typeof item.path === "string" && validPath(item.path);
+  })) return error(400, "Each endpoint requires service_id, service_key, host and an absolute API path");
+  if (source.service_id === destination.service_id) return error(400, "Source and destination must be different services");
+
+  const [src, dst] = await Promise.all([
+    authorize(source.service_id, source.service_key, source.host, "source"),
+    authorize(destination.service_id, destination.service_key, destination.host, "destination"),
+  ]);
+  if (src.error) return src.error;
+  if (dst.error) return dst.error;
+  if (src.service.user_id !== dst.service.user_id) return error(403, "Source and destination services must have the same owner");
+
+  const sourceUrl = upstreamUrl(source.host, source.path);
+  const destinationUrl = upstreamUrl(destination.host, destination.path);
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  let sourceResponse;
+  try {
+    const sourceHeaders = new Headers({ accept: source.service.automation_template === "github" ? "application/octet-stream" : "*/*", "user-agent": "token-proxy-transfer" });
+    if (src.token) sourceHeaders.set("authorization", `Bearer ${src.token}`);
+    sourceResponse = await fetch(sourceUrl, { method: "GET", headers: sourceHeaders, redirect: "manual", signal: abort.signal });
+    if (source.service.automation_template === "github" && [301, 302, 303, 307, 308].includes(sourceResponse.status)) {
+      let hops = 0;
+      while ([301, 302, 303, 307, 308].includes(sourceResponse.status) && hops < 3) {
+        const location = sourceResponse.headers.get("location");
+        let redirected;
+        try { redirected = location ? new URL(location, sourceUrl) : null; } catch { redirected = null; }
+        if (!redirected || !approvedGithubDownload(redirected)) break;
+        await sourceResponse.body?.cancel().catch(() => {});
+        sourceResponse = await fetch(redirected, { method: "GET", headers: { "user-agent": "token-proxy-transfer" }, redirect: "manual", signal: abort.signal });
+        hops++;
+      }
+    }
+    if (!sourceResponse.ok) {
+      await sourceResponse.body?.cancel().catch(() => {});
+      return error(502, `Source provider returned HTTP ${sourceResponse.status}`);
+    }
+    const sourceLengthHeader = sourceResponse.headers.get("content-length");
+    const sourceLength = sourceLengthHeader === null ? null : Number(sourceLengthHeader);
+    if (sourceLength !== null && (!Number.isSafeInteger(sourceLength) || sourceLength < 0 || sourceLength > MAX_BYTES)) {
+      await sourceResponse.body?.cancel().catch(() => {});
+      return error(413, "Source exceeds the configured transfer size limit");
+    }
+    if (!sourceResponse.body) return error(502, "Source provider returned no file body");
+
+    const destinationHeaders = new Headers({
+      "content-type": sourceResponse.headers.get("content-type") || "application/octet-stream",
+      "user-agent": "token-proxy-transfer",
+    });
+    if (dst.token) destinationHeaders.set("authorization", `Bearer ${dst.token}`);
+    if (sourceLength !== null) destinationHeaders.set("content-length", String(sourceLength));
+    const limited = hashAndLimit(sourceResponse.body, MAX_BYTES, abort);
+    const destinationResponse = await fetch(destinationUrl, {
+      method: "PUT", headers: destinationHeaders, body: limited.stream,
+      duplex: "half", redirect: "manual", signal: abort.signal,
+    });
+    if (!destinationResponse.ok) {
+      await destinationResponse.body?.cancel().catch(() => {});
+      return error(502, `Destination provider returned HTTP ${destinationResponse.status}`);
+    }
+    const integrity = limited.result();
+    if (integrity.bytes === 0 || sourceLength !== null && integrity.bytes !== sourceLength) {
+      return error(502, "Transfer byte count did not match the source response");
+    }
+    await sql`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
+      VALUES (${src.service.proxy_id}, ${source.service_id}, 'GET', ${source.path}, ${sourceResponse.status})`;
+    await sql`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
+      VALUES (${dst.service.proxy_id}, ${destination.service_id}, 'PUT', ${destination.path}, ${destinationResponse.status})`;
+    return Response.json({
+      ok: true,
+      source_status: sourceResponse.status,
+      destination_status: destinationResponse.status,
+      bytes_transferred: integrity.bytes,
+      sha256: integrity.sha256,
+      integrity_verified: integrity.sha256 !== null && (sourceLength === null || integrity.bytes === sourceLength),
+    });
+  } catch (e) {
+    if (e instanceof RangeError || e?.cause instanceof RangeError) return error(413, "Transfer exceeds the configured size limit");
+    return error(e?.name === "AbortError" ? 504 : 502, e?.name === "AbortError" ? "Transfer timed out" : "Provider transfer failed");
+  } finally {
+    clearTimeout(timer);
+    if (sourceResponse?.body && !sourceResponse.body.locked) await sourceResponse.body.cancel().catch(() => {});
+  }
+}
