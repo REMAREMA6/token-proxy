@@ -72,7 +72,7 @@ const mcpCommandResult=JSON.parse(mcpPayload.result.content[0].text);
 assert.equal(mcpCommandResult.exit_code,0);
 assert.match(mcpCommandResult.stdout,/gh version/i);
 
-const releaseAssetBytes = Buffer.alloc(256 * 1024, 0x52);
+const releaseAssetBytes = Buffer.alloc(2 * 1024 * 1024, 0x52);
 const directReleaseUpload = await fetch(base + "/api/forward/" + service.id + "/uploads.github.com/repos/example/fixture-repo/releases/7/assets?name=fixture.bin", {
   method: "POST",
   headers: { authorization: "Bearer " + key, "content-type": "application/octet-stream", "x-token-proxy-transfer": "stream" },
@@ -107,9 +107,19 @@ const releaseDownload = await fetch(base + "/api/forward/" + service.id + "/api.
 });
 assert.equal(releaseDownload.status, 200, await releaseDownload.clone().text());
 const releaseDownloadBytes = Buffer.from(await releaseDownload.arrayBuffer());
-assert.equal(releaseDownloadBytes.byteLength, 768 * 1024);
+assert.equal(releaseDownloadBytes.byteLength, 2 * 1024 * 1024);
 assert.equal(createHmac("sha256", "fixture").update(releaseDownloadBytes).digest("hex"),
-  createHmac("sha256", "fixture").update(Buffer.alloc(768 * 1024, 0x6b)).digest("hex"));
+  createHmac("sha256", "fixture").update(Buffer.alloc(2 * 1024 * 1024, 0x6b)).digest("hex"));
+
+const actionsArtifactDownload = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/actions/artifacts/100/zip", {
+  headers: { authorization: "Bearer " + key, "x-token-proxy-transfer": "stream" },
+});
+assert.equal(actionsArtifactDownload.status, 200, await actionsArtifactDownload.clone().text());
+const actionsArtifactBytes = Buffer.from(await actionsArtifactDownload.arrayBuffer());
+assert.equal(actionsArtifactBytes.byteLength, 2 * 1024 * 1024);
+assert.equal(actionsArtifactBytes[0], 0x73);
+assert.equal(createHmac("sha256", "fixture").update(actionsArtifactBytes).digest("hex"),
+  createHmac("sha256", "fixture").update(Buffer.alloc(2 * 1024 * 1024, 0x73)).digest("hex"));
 
 const mcpReleaseDownload = await fetch(base + "/api/mcp", {
   method: "POST",
