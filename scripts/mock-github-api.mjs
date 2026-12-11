@@ -26,6 +26,8 @@ if(req.url==="/stream/redact"){res.statusCode=200;res.setHeader("content-type","
  if(req.url==="/repos/example/restricted/issues"&&req.method==="POST"){
   res.statusCode=403;res.setHeader("x-accepted-github-permissions","issues=write");res.end(JSON.stringify({message:"Resource not accessible by personal access token"}));return;
  }
+ if(req.url==="/repos/example/fixture-repo/releases/assets/7"&&req.method==="GET"&&/application\/octet-stream/i.test(req.headers.accept||"")){res.statusCode=302;res.setHeader("location","http://127.0.0.1:4010/stream/download-final");res.end("");return;}
+ if(req.url==="/stream/download-final"){if(req.headers.authorization){res.statusCode=400;res.end(JSON.stringify({error:"authorization header must not reach signed download host"}));return;}res.statusCode=200;res.setHeader("content-type","application/octet-stream");res.setHeader("content-disposition",'attachment; filename="release.bin"');res.end(Buffer.alloc(768*1024,0x6b));return;}
  if(req.url.startsWith("/redirect-to")){res.statusCode=302;res.setHeader("location","https://example.com/");res.end("");return;}
  res.statusCode=200;res.end(JSON.stringify({ok:true,path:req.url,method:req.method}));
 });

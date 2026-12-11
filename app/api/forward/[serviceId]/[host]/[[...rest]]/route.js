@@ -46,6 +46,32 @@ function safeResponseHeaders(upstream) {
   }
   return headers;
 }
+function isGithubDownloadRequest(method, path, accept) {
+  if (method !== "GET" && method !== "HEAD") return false;
+  if (/^\/repos\/[^/]+\/[^/]+\/releases\/assets\/\d+$/.test(path)) {
+    return /application\/octet-stream/i.test(accept || "");
+  }
+  return /^\/repos\/[^/]+\/[^/]+\/actions\/artifacts\/\d+\/zip$/.test(path);
+}
+function approvedGithubDownloadUrl(location, testOrigin) {
+  let url;
+  try { url = new URL(location); } catch { return null; }
+  if (url.username || url.password || url.hash || url.port && url.port !== "443") return null;
+  // CI may use a local mock origin. It is accepted only when it is exactly the
+  // configured test upstream origin; production always requires HTTPS.
+  if (testOrigin && url.origin === testOrigin) return url;
+  if (url.protocol !== "https:") return null;
+  const host = url.hostname.toLowerCase();
+  const exactHosts = new Set([
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "objects-origin.githubusercontent.com",
+    "github-releases.githubusercontent.com",
+    "github-registry-files.githubusercontent.com",
+  ]);
+  if (exactHosts.has(host) || /^[a-z0-9-]+\.blob\.core\.windows\.net$/.test(host)) return url;
+  return null;
+}
 function isTextual(contentType) {
   return /^(text\/|application\/(json|xml|javascript|x-www-form-urlencoded)|.*\+(json|xml))/i.test(contentType || "");
 }
@@ -225,6 +251,34 @@ async function run(req, ctx) {
       method, headers, body, redirect: "manual", signal: controller.signal,
       ...(body && typeof body.getReader === "function" ? { duplex: "half" } : {}),
     });
+
+    // Only the documented GitHub binary-download endpoints may trigger an
+    // internal redirect. Never forward the GitHub token to the signed asset URL.
+    if (service.automation_template === "github" && transferMode &&
+        isGithubDownloadRequest(method, path, headers.get("accept")) &&
+        [301, 302, 303, 307, 308].includes(upstream.status)) {
+      let redirects = 0;
+      while ([301, 302, 303, 307, 308].includes(upstream.status) && redirects < 3) {
+        const location = upstream.headers.get("location");
+        const testOrigin = process.env.NODE_ENV === "test" ? origin : null;
+        const redirectTarget = location && approvedGithubDownloadUrl(location, testOrigin);
+        if (!redirectTarget) break;
+        await upstream.body?.cancel().catch(() => {});
+        const downloadHeaders = new Headers();
+        const accept = req.headers.get("accept");
+        const range = req.headers.get("range");
+        if (accept) downloadHeaders.set("accept", accept);
+        if (range) downloadHeaders.set("range", range);
+        downloadHeaders.set("user-agent", "token-proxy-api-forwarder");
+        upstream = await fetch(redirectTarget, {
+          method,
+          headers: downloadHeaders,
+          redirect: "manual",
+          signal: controller.signal,
+        });
+        redirects++;
+      }
+    }
     const responseHeaders = safeResponseHeaders(upstream);
     if (transferMode && isTextual(upstream.headers.get("content-type"))) responseHeaders.delete("content-length");
     if (transferMode && upstream.headers.has("content-length")) {

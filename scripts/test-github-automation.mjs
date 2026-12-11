@@ -76,6 +76,15 @@ assert.equal(directReleaseUpload.status, 201, await directReleaseUpload.clone().
 const directReleaseResult = await directReleaseUpload.json();
 assert.equal(directReleaseResult.size, releaseAssetBytes.byteLength);
 
+const releaseDownload = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/releases/assets/7", {
+  headers: { authorization: "Bearer " + key, accept: "application/octet-stream", "x-token-proxy-transfer": "stream" },
+});
+assert.equal(releaseDownload.status, 200, await releaseDownload.clone().text());
+const releaseDownloadBytes = Buffer.from(await releaseDownload.arrayBuffer());
+assert.equal(releaseDownloadBytes.byteLength, 768 * 1024);
+assert.equal(createHmac("sha256", "fixture").update(releaseDownloadBytes).digest("hex"),
+  createHmac("sha256", "fixture").update(Buffer.alloc(768 * 1024, 0x6b)).digest("hex"));
+
 const mcpReleaseUpload = await fetch(base + "/api/mcp", {
   method: "POST",
   headers: { "content-type": "application/json" },
