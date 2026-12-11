@@ -1,6 +1,14 @@
 import {createServer} from "node:http";
 const server=createServer(async(req,res)=>{
- const chunks=[];for await(const chunk of req)chunks.push(chunk);
+ const chunks=[];
+ try {
+  for await(const chunk of req)chunks.push(chunk);
+ } catch(error) {
+  // A correctly rejected oversized streaming upload may disconnect mid-request.
+  // Treat that as a closed test connection, not a mock-server process failure.
+  if(req.aborted || req.destroyed || error.code==="ECONNRESET" || error.code==="ERR_STREAM_PREMATURE_CLOSE") return;
+  throw error;
+ }
  const body=Buffer.concat(chunks).toString("utf8");
  res.setHeader("content-type","application/json; charset=utf-8");
  if(req.url==="/user"){res.statusCode=401;res.end(JSON.stringify({message:"Bad credentials"}));return;}
