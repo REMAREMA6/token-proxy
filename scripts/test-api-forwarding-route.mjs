@@ -97,6 +97,52 @@ assert.equal(mcpDownloaded.byteLength, 512 * 1024);
 assert.equal(createHash("sha256").update(mcpDownloaded).digest("hex"),
   createHash("sha256").update(Buffer.alloc(512 * 1024, 0x5a)).digest("hex"));
 
+const mcpDownloadChunks = [];
+for (let start = 0; start < 1536 * 1024; start += 512 * 1024) {
+  const end = start + 512 * 1024 - 1;
+  const chunkResponse = await fetch(base + "/api/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 20 + start / (512 * 1024), method: "tools/call", params: { name: "proxy_request", arguments: {
+      mode: "api", service_id: serviceId, service_key: serviceKey, host: "example.com",
+      method: "GET", path: "/stream/download", range: "bytes=" + start + "-" + end,
+    } } }),
+  });
+  assert.equal(chunkResponse.status, 200, await chunkResponse.clone().text());
+  const chunkPayload = await chunkResponse.json();
+  assert.equal(chunkPayload.result.isError, false, JSON.stringify(chunkPayload));
+  const resource = chunkPayload.result.content.find(item => item.type === "resource")?.resource;
+  assert.ok(resource, JSON.stringify(chunkPayload));
+  assert.match(chunkPayload.result.content[0].text, new RegExp("bytes " + start + "-" + end + "/1572864"));
+  mcpDownloadChunks.push(Buffer.from(resource.blob, "base64"));
+}
+const reconstructedMcpDownload = Buffer.concat(mcpDownloadChunks);
+assert.equal(reconstructedMcpDownload.byteLength, 1536 * 1024);
+assert.equal(createHash("sha256").update(reconstructedMcpDownload).digest("hex"),
+  createHash("sha256").update(Buffer.alloc(1536 * 1024, 0x5a)).digest("hex"));
+
+const uploadChunkA = Buffer.alloc(256 * 1024, 0x43);
+const uploadChunkB = Buffer.alloc(256 * 1024, 0x44);
+for (const [index, chunk] of [uploadChunkA, uploadChunkB].entries()) {
+  const start = index * chunk.byteLength;
+  const end = start + chunk.byteLength - 1;
+  const chunkUploadResponse = await fetch(base + "/api/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 30 + index, method: "tools/call", params: { name: "proxy_request", arguments: {
+      mode: "api", service_id: serviceId, service_key: serviceKey, host: "example.com",
+      method: "PUT", path: "/stream/chunk-upload", body_base64: chunk.toString("base64"),
+      content_type: "application/octet-stream", content_range: "bytes " + start + "-" + end + "/524288",
+    } } }),
+  });
+  assert.equal(chunkUploadResponse.status, 200, await chunkUploadResponse.clone().text());
+  const chunkUploadPayload = await chunkUploadResponse.json();
+  assert.equal(chunkUploadPayload.result.isError, false, JSON.stringify(chunkUploadPayload));
+  const chunkUploadResult = JSON.parse(chunkUploadPayload.result.content[0].text.replace(/^HTTP 200\\n/, ""));
+  assert.equal(chunkUploadResult.received_bytes, 256 * 1024);
+  assert.equal(chunkUploadResult.content_range, "bytes " + start + "-" + end + "/524288");
+}
+
 const invalidMcpRangeResponse = await fetch(base + "/api/mcp", {
   method: "POST",
   headers: { "content-type": "application/json" },
