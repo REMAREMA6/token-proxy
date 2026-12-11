@@ -81,6 +81,34 @@ For a large upload or download, call the direct API forwarding endpoint with the
 
 Provider limits remain lower than the generic proxy ceiling where applicable: standard Sanity Content Lake asset uploads are limited to a 100 MB request body and five minutes; Sanity's provider-managed `/from-url` ingestion is limited to a 50 MiB source and 300 seconds; Cloudflare's R2 REST object-upload endpoint is limited to 300 MB. Sanity asset CDN downloads are read-only and do not receive the Sanity API token. Sanity `/from-url` can fetch a public or preauthorized HTTPS source directly, without routing file bytes through the agent sandbox, but it is not a general cross-provider transfer coordinator. Cloudflare R2 support in this service is ordinary streaming object upload/download through the REST API only, subject to its 300 MB upload limit. R2 S3-compatible multipart/resumable transfer is explicitly out of scope; no separate R2 API token, S3 credential derivation, or SigV4 signing is required.
 
+### Provider-to-provider streaming transfers
+
+Agents can request a server-side copy between two services they own without downloading the file into the agent sandbox. Send `POST /api/transfers` with JSON containing `source` and `destination` endpoint objects. Each endpoint contains its own `service_id`, `service_key`, exact `host`, and absolute API `path`; the destination may also set `method` to `POST` or `PUT` (defaults to `PUT`). The source is fetched with GET and its response body is streamed directly into the destination request. The proxy returns the transferred byte count and SHA-256 digest, but never returns file bytes or provider credentials.
+
+Both services must be active and belong to the same owner. Each service key is independently validated, and each host must be in that service's allowlist or a narrowly defined built-in provider exception. GitHub binary-download redirects are followed only to approved HTTPS asset hosts and the GitHub credential is not forwarded to the signed URL. Sanity CDN is source-only/read-only. Sanity asset destinations use POST; Cloudflare R2 REST object destinations use PUT. Cloudflare R2 remains ordinary streaming only with its documented 300 MB upload limit.
+
+The MCP `proxy_request` tool exposes the same workflow with `mode: "transfer"` and `source` / `destination` objects. It returns transfer metadata, not binary data. Transfers use the configured `TRANSFER_MAX_BYTES` and `TRANSFER_TIMEOUT_MS` bounds, do not use the proxy filesystem, and do not create persistent temporary state. SHA-256 is reported for the streamed source bytes; it is not claimed to be a destination-provider checksum unless that provider independently confirms it.
+
+Example shape:
+
+```json
+{
+  "source": {
+    "service_id": "SOURCE-SERVICE-UUID",
+    "service_key": "SOURCE-SERVICE-KEY",
+    "host": "cdn.sanity.io",
+    "path": "/files/PROJECT/DATASET/ASSET"
+  },
+  "destination": {
+    "service_id": "DESTINATION-SERVICE-UUID",
+    "service_key": "DESTINATION-SERVICE-KEY",
+    "host": "api.cloudflare.com",
+    "path": "/client/v4/accounts/ACCOUNT/r2/buckets/BUCKET/objects/OBJECT",
+    "method": "PUT"
+  }
+}
+```
+
 ## Security and storage
 
 | Information | How it is handled |
