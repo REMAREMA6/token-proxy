@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
 
 const base="http://127.0.0.1:3000";
 const userId="00000000-0000-4000-8000-000000000001";
@@ -10,14 +11,7 @@ const signature=createHmac("sha256",process.env.SESSION_SECRET).update(payload).
 const cookie="tp_session="+payload+"."+signature;
 const fixture=JSON.parse(readFileSync("/tmp/token-proxy-service-route-fixture.json","utf8"));
 assert.equal(process.env.CI,"true");
-const psql=(query)=>requirePsql(query);
-function requirePsql(query) {
-  return execPsql(query);
-}
-import {execFileSync} from "node:child_process";
-function execPsql(query) {
-  return execFileSync("psql",[process.env.TEST_DATABASE_URL,"-X","-qAt","-v","ON_ERROR_STOP=1","-c",query],{encoding:"utf8"}).trim();
-}
+const psql=(query)=>execFileSync("psql",[process.env.TEST_DATABASE_URL,"-X","-qAt","-v","ON_ERROR_STOP=1","-c",query],{encoding:"utf8"}).trim();
 async function request(path,options={}) {
   return fetch(base+path,{...options,headers:{cookie,...(options.body?{"content-type":"application/json"}:{}),...(options.headers||{})}});
 }
