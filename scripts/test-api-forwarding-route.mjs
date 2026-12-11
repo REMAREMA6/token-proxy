@@ -35,6 +35,48 @@ const created = await fetch(base + `/api/forward/${serviceId}/example.com/repos/
 assert.equal(created.status, 201, await created.clone().text());
 assert.equal((await created.json()).number, 42);
 
+// Explicit transfer mode streams request and response bodies instead of buffering them.
+const transferHeaders = { ...auth, "x-token-proxy-transfer": "stream", "content-type": "application/octet-stream" };
+const uploadBytes = Buffer.alloc(1536 * 1024, 0x41);
+const upload = await fetch(base + `/api/forward/${serviceId}/example.com/stream/upload`, {
+  method: "PUT", headers: transferHeaders, body: uploadBytes,
+});
+assert.equal(upload.status, 200, await upload.clone().text());
+assert.equal((await upload.json()).received_bytes, uploadBytes.byteLength);
+
+const download = await fetch(base + `/api/forward/${serviceId}/example.com/stream/download`, {
+  headers: { ...auth, "x-token-proxy-transfer": "stream" },
+});
+assert.equal(download.status, 200);
+assert.match(download.headers.get("content-disposition") || "", /fixture\\.bin/);
+const downloaded = Buffer.from(await download.arrayBuffer());
+assert.equal(downloaded.byteLength, 1536 * 1024);
+assert.equal(downloaded[0], 0x5a);
+assert.equal(downloaded.at(-1), 0x5a);
+
+const redacted = await fetch(base + `/api/forward/${serviceId}/example.com/stream/redact`, {
+  headers: { ...auth, "x-token-proxy-transfer": "stream" },
+});
+assert.equal(redacted.status, 200);
+assert.equal(await redacted.text(), "prefix:[REDACTED]:suffix");
+
+// Unknown-length/chunked uploads are limited while streaming, not only by Content-Length.
+const oversizedStream = new ReadableStream({
+  start(controller) {
+    controller.enqueue(new Uint8Array(1024 * 1024));
+    controller.enqueue(new Uint8Array(1024 * 1024));
+    controller.enqueue(new Uint8Array(1));
+    controller.close();
+  },
+});
+const oversized = await fetch(base + `/api/forward/${serviceId}/example.com/stream/upload`, {
+  method: "PUT",
+  headers: { ...auth, "x-token-proxy-transfer": "stream", "content-type": "application/octet-stream" },
+  body: oversizedStream,
+  duplex: "half",
+});
+assert.equal(oversized.status, 413, await oversized.clone().text());
+
 const unsupported = await fetch(base + `/api/forward/${serviceId}/example.com/user/repos`, { method: "OPTIONS" });
 // Next.js automatically answers OPTIONS with 204 for a route that exports HTTP handlers.\nassert.equal(unsupported.status, 204);
 

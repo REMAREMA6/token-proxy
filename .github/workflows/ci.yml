@@ -101,7 +101,7 @@ jobs:
             sleep 1
           done
           curl --silent --fail http://127.0.0.1:4010/user/repos >/dev/null
-          TEST_UPSTREAM_ORIGIN=http://127.0.0.1:4010 NODE_ENV=test npx next dev --hostname 127.0.0.1 > /tmp/token-proxy-next.log 2>&1 &
+          TEST_UPSTREAM_ORIGIN=http://127.0.0.1:4010 TRANSFER_MAX_BYTES=2097152 NODE_ENV=test npx next dev --hostname 127.0.0.1 > /tmp/token-proxy-next.log 2>&1 &
           echo $! > /tmp/token-proxy-next.pid
           for attempt in $(seq 1 40); do
             if curl --silent --fail http://127.0.0.1:3000/login >/dev/null; then

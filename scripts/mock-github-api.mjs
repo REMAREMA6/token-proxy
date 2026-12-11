@@ -4,6 +4,9 @@ const server=createServer(async(req,res)=>{
  const body=Buffer.concat(chunks).toString("utf8");
  res.setHeader("content-type","application/json; charset=utf-8");
  if(req.url==="/user"){res.statusCode=401;res.end(JSON.stringify({message:"Bad credentials"}));return;}
+ if(req.url==="/stream/upload"&&req.method==="PUT"){res.statusCode=200;res.end(JSON.stringify({received_bytes:Buffer.byteLength(body),content_type:req.headers["content-type"]||null}));return;}
+ if(req.url==="/stream/download"){res.statusCode=200;res.setHeader("content-type","application/octet-stream");res.setHeader("content-disposition",'attachment; filename="fixture.bin"');const chunk=Buffer.alloc(256*1024,0x5a);for(let i=0;i<6;i++)res.write(chunk);res.end();return;}
+ if(req.url==="/stream/redact"){res.statusCode=200;res.setHeader("content-type","text/plain; charset=utf-8");const secret=(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");res.write("prefix:"+secret.slice(0,5));res.end(secret.slice(5)+":suffix");return;}
  if(req.url.startsWith("/user/repos")){res.statusCode=200;res.end(JSON.stringify([{id:1,name:"fixture-repo",full_name:"example/fixture-repo",private:false}]));return;}
  if(req.url==="/repos/example/fixture-repo/issues"&&req.method==="POST"){
   let parsed={};try{parsed=JSON.parse(body);}catch{}
