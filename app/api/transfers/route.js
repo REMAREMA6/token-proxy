@@ -38,8 +38,9 @@ function validPath(path) {
 }
 function allowedByTemplate(service, host, role) {
   if (service.automation_template === "sanity") {
-    return host === "cdn.sanity.io" && role === "source" ||
-      host.split(".").length === 4 && host.endsWith(".api.sanity.io") && /^[a-z0-9]{8}$/.test(host.split(".")[0]) || host === "api.sanity.io";
+    return (host === "cdn.sanity.io" && role === "source") ||
+      (host.split(".").length === 4 && host.endsWith(".api.sanity.io") && /^[a-z0-9]{8}$/.test(host.split(".")[0])) ||
+      host === "api.sanity.io";
   }
   if (service.automation_template === "github") {
     return host === "api.github.com" || role === "destination" && host === "uploads.github.com";
