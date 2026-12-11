@@ -66,6 +66,10 @@ assert.equal(sanityInvalidProject.status,403,"Sanity host exception must only ac
 const sanityExternalHost=await api(sanity,"example.com","/v2021-06-07/data/query/production?query=%2A",sanityAccess.key);
 assert.equal(sanityExternalHost.status,403,"Sanity template must not allow unrelated hosts");
 
+const sanityFromUrl=await fetch(base+"/api/forward/"+sanity.id+"/abcdefgh.api.sanity.io/v2024-06-24/assets/files/testdataset/from-url",{method:"POST",headers:{authorization:"Bearer "+sanityAccess.key,"content-type":"application/json"},body:JSON.stringify({url:"https://example.com/source.bin",filename:"source.bin"})});
+assert.equal(sanityFromUrl.status,200,await sanityFromUrl.clone().text());
+assert.equal((await sanityFromUrl.json()).document.originalFilename,"source.bin");
+
 const sanityAssetBytes=Buffer.alloc(2*1024*1024,0x4a);
 const sanityAssetUpload=await fetch(base+"/api/forward/"+sanity.id+"/abcdefgh.api.sanity.io/v2024-06-24/assets/files/testdataset?filename=large.bin",{method:"POST",headers:{authorization:"Bearer "+sanityAccess.key,"content-type":"application/octet-stream","x-token-proxy-transfer":"stream"},body:sanityAssetBytes});
 assert.equal(sanityAssetUpload.status,200,await sanityAssetUpload.clone().text());
