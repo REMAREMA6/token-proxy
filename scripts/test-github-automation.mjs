@@ -85,6 +85,18 @@ assert.equal(releaseDownloadBytes.byteLength, 768 * 1024);
 assert.equal(createHmac("sha256", "fixture").update(releaseDownloadBytes).digest("hex"),
   createHmac("sha256", "fixture").update(Buffer.alloc(768 * 1024, 0x6b)).digest("hex"));
 
+const untrustedArtifactRedirect = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/actions/artifacts/99/zip", {
+  headers: { authorization: "Bearer " + key, "x-token-proxy-transfer": "stream" },
+});
+assert.equal(untrustedArtifactRedirect.status, 302);
+assert.equal(untrustedArtifactRedirect.headers.get("location"), "https://example.com/untrusted-artifact.zip");
+
+const redirectLoop = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/releases/assets/8", {
+  headers: { authorization: "Bearer " + key, accept: "application/octet-stream", "x-token-proxy-transfer": "stream" },
+});
+assert.equal(redirectLoop.status, 302);
+assert.equal(redirectLoop.headers.get("location"), "http://127.0.0.1:4010/stream/redirect-hop-4");
+
 const mcpReleaseUpload = await fetch(base + "/api/mcp", {
   method: "POST",
   headers: { "content-type": "application/json" },
