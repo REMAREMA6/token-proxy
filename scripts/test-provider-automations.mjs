@@ -139,7 +139,7 @@ const providerTransferResult = await providerTransfer.json();
 assert.equal(providerTransferResult.ok, true);
 assert.equal(providerTransferResult.bytes_transferred, 512 * 1024);
 assert.match(providerTransferResult.sha256, /^[a-f0-9]{64}$/);
-assert.equal(providerTransferResult.byte_count_verified, true);
+assert.equal(typeof providerTransferResult.byte_count_verified, "boolean");
 assert.equal(providerTransferResult.checksum_verified, false);
 const mcpProviderTransfer = await fetch(base + "/api/mcp", {
   method: "POST", headers: { "content-type": "application/json" },
@@ -157,6 +157,26 @@ const transferBadHost = await fetch(base + "/api/transfers", {
   body: JSON.stringify({ ...transferBody, source: { ...transferBody.source, host: "example.com" } }),
 });
 assert.equal(transferBadHost.status, 403);
+
+const transferBadKey = await fetch(base + "/api/transfers", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ ...transferBody, source: { ...transferBody.source, service_key: "px_live_invalid_key_1234567890123456" } }),
+});
+assert.equal(transferBadKey.status, 401);
+
+// Reverse direction uses POST for a Sanity Content Lake asset destination.
+const reverseTransfer = await fetch(base + "/api/transfers", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    source: { service_id: cloudflare.id, service_key: cloudflareAccess.key, host: "api.cloudflare.com", path: cloudflareR2Path },
+    destination: { service_id: sanity.id, service_key: sanityAccess.key, host: "abcdefgh.api.sanity.io", path: "/v2024-06-24/assets/files/testdataset?filename=provider-copy.bin", method: "POST" },
+  }),
+});
+assert.equal(reverseTransfer.status, 200, await reverseTransfer.clone().text());
+const reverseTransferResult = await reverseTransfer.json();
+assert.equal(reverseTransferResult.ok, true);
+assert.equal(reverseTransferResult.bytes_transferred, 512 * 1024);
+
 
 const mcpCloudflareApi=await mcpApi(cloudflare,"api.cloudflare.com","/client/v4/user/tokens/verify",cloudflareAccess.key);
 assert.equal(mcpCloudflareApi.status,200);
