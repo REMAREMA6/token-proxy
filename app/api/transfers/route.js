@@ -16,6 +16,7 @@ const TIMEOUT_MS = Math.min(
     ? Number(process.env.TRANSFER_TIMEOUT_MS) : 10 * 60 * 1000,
   15 * 60 * 1000,
 );
+const MAX_CONTROL_BODY = 32 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function error(status, message) {
@@ -135,9 +136,32 @@ function hashAndLimit(source, maxBytes, controller) {
   return { stream, result: () => ({ bytes, sha256: ended ? hash.digest("hex") : null }) };
 }
 
+async function readControlBody(req) {
+  const declared = Number(req.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_CONTROL_BODY) return null;
+  if (!req.body) return null;
+  const reader = req.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > MAX_CONTROL_BODY) {
+        await reader.cancel("Control body too large").catch(() => {});
+        return null;
+      }
+      chunks.push(part.value);
+    }
+    const bytes = Buffer.concat(chunks.map((part) => Buffer.from(part)));
+    return JSON.parse(bytes.toString("utf8"));
+  } catch { return null; }
+}
+
 export async function POST(req) {
-  let input;
-  try { input = await req.json(); } catch { return error(400, "Request body must be valid JSON"); }
+  const input = await readControlBody(req);
+  if (!input) return error(400, "Request body must be valid JSON and no larger than 32 KiB");
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       Object.keys(input).some((key) => !["source", "destination"].includes(key)) ||
       !input.source || !input.destination) return error(400, "Provide source and destination objects");
@@ -165,7 +189,15 @@ export async function POST(req) {
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   let sourceResponse;
   try {
-    const sourceHeaders = new Headers({ accept: source.service.automation_template === "github" ? "application/octet-stream" : "*/*", "user-agent": "token-proxy-transfer" });
+    const sourcePath = source.path.split("?")[0];
+    let sourceAccept = "*/*";
+    if (source.service.automation_template === "github") {
+      sourceAccept = /^\\/repos\\/[^/]+\\/[^/]+\\/releases\\/assets\\/\\d+$/.test(sourcePath)
+        ? "application/octet-stream"
+        : /^\\/repos\\/[^/]+\\/[^/]+\\/contents\\/.+$/.test(sourcePath)
+          ? "application/vnd.github.raw+json" : "application/vnd.github+json";
+    }
+    const sourceHeaders = new Headers({ accept: sourceAccept, "accept-encoding": "identity", "user-agent": "token-proxy-transfer" });
     if (src.token) sourceHeaders.set("authorization", `Bearer ${src.token}`);
     sourceResponse = await fetch(sourceUrl, { method: "GET", headers: sourceHeaders, redirect: "manual", signal: abort.signal });
     if (source.service.automation_template === "github" && [301, 302, 303, 307, 308].includes(sourceResponse.status)) {
@@ -229,6 +261,7 @@ export async function POST(req) {
     if (e instanceof RangeError || e?.cause instanceof RangeError) return error(413, "Transfer exceeds the configured size limit");
     return error(e?.name === "AbortError" ? 504 : 502, e?.name === "AbortError" ? "Transfer timed out" : "Provider transfer failed");
   } finally {
+    abort.abort();
     clearTimeout(timer);
     if (sourceResponse?.body && !sourceResponse.body.locked) await sourceResponse.body.cancel().catch(() => {});
   }
