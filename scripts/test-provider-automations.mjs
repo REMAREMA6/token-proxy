@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import {createHmac} from "node:crypto";
+import {readFileSync} from "node:fs";
+
+const base="http://127.0.0.1:3000";
+const userId="00000000-0000-4000-8000-000000000001";
+const expires=Date.now()+60*60*1000;
+const payload=userId+"."+expires;
+const signature=createHmac("sha256",process.env.SESSION_SECRET).update(payload).digest("base64url");
+const cookie="tp_session="+payload+"."+signature;
+const fixture=JSON.parse(readFileSync("/tmp/token-proxy-service-route-fixture.json","utf8"));
+assert.equal(process.env.CI,"true");
+const psql=(query)=>requirePsql(query);
+function requirePsql(query) {
+  return execPsql(query);
+}
+import {execFileSync} from "node:child_process";
+function execPsql(query) {
+  return execFileSync("psql",[process.env.TEST_DATABASE_URL,"-X","-qAt","-v","ON_ERROR_STOP=1","-c",query],{encoding:"utf8"}).trim();
+}
+async function request(path,options={}) {
+  return fetch(base+path,{...options,headers:{cookie,...(options.body?{"content-type":"application/json"}:{}),...(options.headers||{})}});
+}
+async function createService(template,extra={}) {
+  const response=await request("/api/services",{method:"POST",body:JSON.stringify({proxy_id:fixture.proxyId,type:"automation",template,...extra})});
+  assert.equal(response.status,201,await response.clone().text());
+  const service=(await response.json()).service;
+  assert.equal(service.type,"automation");
+  assert.equal(service.automation_template,template);
+  return service;
+}
+async function generate(service) {
+  const response=await request("/api/services/"+service.id+"/generate",{method:"POST"});
+  assert.equal(response.status,200,await response.clone().text());
+  const skill=await response.text();
+  const key=skill.match(/Service key: \x60(px_live_[A-Za-z0-9_-]+)\x60/)?.[1];
+  assert.ok(key,"generated skill must include its service key");
+  return {skill,key};
+}
+async function api(service,host,path,key) {
+  return fetch(base+"/api/forward/"+service.id+"/"+host+path,{headers:{authorization:"Bearer "+key}});
+}
+async function command(service,host,executable,args,key) {
+  return fetch(base+"/s/"+service.id+"/"+host,{method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json"},body:JSON.stringify({command:executable,args})});
+}
+async function mcpCommand(service,host,executable,args,key) {
+  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"command",service_id:service.id,service_key:key,host,command:executable,args}}})});
+}
+
+const invalid=await request("/api/services",{method:"POST",body:JSON.stringify({proxy_id:fixture.proxyId,type:"automation",template:"sanity",project_id:"bad"})});
+assert.equal(invalid.status,400,"Sanity template must require a valid project ID");
+
+const sanity=await createService("sanity",{project_id:"abcdefgh"});
+assert.deepEqual(sanity.hosts,["api.sanity.io","abcdefgh.api.sanity.io"]);
+const sanityAccess=await generate(sanity);
+assert.match(sanityAccess.skill,/SANITY_AUTH_TOKEN/);
+assert.match(sanityAccess.skill,/api\.sanity\.io/);
+assert.match(sanityAccess.skill,/abcdefgh\.api\.sanity\.io/);
+assert.match(sanityAccess.skill,/mode: "command"/);
+assert.match(sanityAccess.skill,/sanity api/);
+assert.match(sanityAccess.skill,/proxy_request/);
+
+const sanityGlobal=await api(sanity,"api.sanity.io","/v2021-06-07/projects",sanityAccess.key);
+assert.equal(sanityGlobal.status,200,await sanityGlobal.clone().text());
+assert.equal((await sanityGlobal.json()).path,"/v2021-06-07/projects");
+const sanityProject=await api(sanity,"abcdefgh.api.sanity.io","/v2021-06-07/data/query/production?query=%2A",sanityAccess.key);
+assert.equal(sanityProject.status,200,await sanityProject.clone().text());
+
+const sanityVersion=await command(sanity,"api.sanity.io","sanity",["--version"],sanityAccess.key);
+assert.equal(sanityVersion.status,200,await sanityVersion.clone().text());
+const sanityVersionResult=await sanityVersion.json();
+assert.equal(sanityVersionResult.exit_code,0);
+assert.match(sanityVersionResult.stdout,/\d+\.\d+/);
+const sanityEnv=await command(sanity,"api.sanity.io","node",["-e","process.stdout.write(process.env.SANITY_AUTH_TOKEN===process.env.TOKEN?'sanity-env-ok':'missing')"],sanityAccess.key);
+assert.equal(sanityEnv.status,200);
+assert.equal((await sanityEnv.json()).stdout,"sanity-env-ok");
+assert.ok(!(await sanityEnv.clone().text()).includes(fixture.token));
+
+const cloudflare=await createService("cloudflare");
+assert.deepEqual(cloudflare.hosts,["api.cloudflare.com"]);
+const cloudflareAccess=await generate(cloudflare);
+assert.match(cloudflareAccess.skill,/CLOUDFLARE_API_TOKEN/);
+assert.match(cloudflareAccess.skill,/api\.cloudflare\.com/);
+assert.match(cloudflareAccess.skill,/wrangler whoami/);
+assert.match(cloudflareAccess.skill,/mode: "command"/);
+
+const cloudflareApi=await api(cloudflare,"api.cloudflare.com","/client/v4/user/tokens/verify",cloudflareAccess.key);
+assert.equal(cloudflareApi.status,200,await cloudflareApi.clone().text());
+assert.equal((await cloudflareApi.json()).path,"/client/v4/user/tokens/verify");
+const cloudflareVersion=await command(cloudflare,"api.cloudflare.com","wrangler",["--version"],cloudflareAccess.key);
+assert.equal(cloudflareVersion.status,200,await cloudflareVersion.clone().text());
+const cloudflareVersionResult=await cloudflareVersion.json();
+assert.equal(cloudflareVersionResult.exit_code,0);
+assert.match(cloudflareVersionResult.stdout,/wrangler/i);
+const cloudflareEnv=await command(cloudflare,"api.cloudflare.com","node",["-e","process.stdout.write(process.env.CLOUDFLARE_API_TOKEN===process.env.TOKEN?'cloudflare-env-ok':'missing')"],cloudflareAccess.key);
+assert.equal(cloudflareEnv.status,200);
+assert.equal((await cloudflareEnv.json()).stdout,"cloudflare-env-ok");
+
+const mcpSanity=await mcpCommand(sanity,"api.sanity.io","sanity",["--version"],sanityAccess.key);
+assert.equal(mcpSanity.status,200);
+const mcpSanityResult=await mcpSanity.json();
+assert.equal(mcpSanityResult.result.isError,false,JSON.stringify(mcpSanityResult));
+assert.equal(JSON.parse(mcpSanityResult.result.content[0].text).exit_code,0);
+
+const mcpCloudflare=await mcpCommand(cloudflare,"api.cloudflare.com","wrangler",["--version"],cloudflareAccess.key);
+assert.equal(mcpCloudflare.status,200);
+const mcpCloudflareResult=await mcpCloudflare.json();
+assert.equal(mcpCloudflareResult.result.isError,false,JSON.stringify(mcpCloudflareResult));
+assert.equal(JSON.parse(mcpCloudflareResult.result.content[0].text).exit_code,0);
+
+const denied=await command(sanity,"example.com","sanity",["--version"],sanityAccess.key);
+assert.equal(denied.status,403);
+for(const service of [sanity,cloudflare]){
+  const edit=await request("/api/services/"+service.id,{method:"PATCH",body:JSON.stringify({name:"Changed provider template",hosts:["example.com"]})});
+  assert.equal(edit.status,400,"built-in provider templates must remain fixed");
+}
+for(const service of [sanity,cloudflare]){
+  const deleted=await request("/api/services/"+service.id,{method:"DELETE"});
+  assert.equal(deleted.status,200);
+}
+assert.equal(psql("SELECT count(*) FROM services WHERE automation_template IN ('sanity','cloudflare')"),"0");
+assert.equal(psql("SELECT count(*) FROM proxies WHERE id='"+fixture.proxyId+"'"),"1");
+assert.equal(psql("SELECT count(*) FROM secrets WHERE proxy_id='"+fixture.proxyId+"'"),"1");
+console.log("PASS: Sanity and Cloudflare automation templates support API and CLI command requests through proxy_request, provider token environment variables, exact configured hosts, and fixed built-in settings.");
