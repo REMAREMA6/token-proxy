@@ -30,7 +30,7 @@ export async function POST(req) {
   if (!["custom", "github", "sanity", "cloudflare"].includes(template)) return Response.json({ error: "Invalid automation template." }, { status: 400 });
   const builtIn = template !== "custom";
   if (builtIn && body.type != null && body.type !== "automation") return Response.json({ error: "Built-in provider services must be automation services." }, { status: 400 });
-  if (builtIn && Object.keys(body).some((key) => !["proxy_id", "type", "template", ].includes(key))) return Response.json({ error: "Built-in provider automation settings are fixed." }, { status: 400 });
+  if (builtIn && Object.keys(body).some((key) => !["proxy_id", "type", "template"].includes(key))) return Response.json({ error: "Built-in provider automation settings are fixed." }, { status: 400 });
   if (body.type != null && !["direct", "automation"].includes(body.type)) return Response.json({ error: "Invalid service type." }, { status: 400 });
 
   let name, hosts, type;
