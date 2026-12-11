@@ -249,9 +249,9 @@ export async function POST(req) {
       return error(502, "Transfer byte count did not match the source response");
     }
     await sql`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
-      VALUES (${src.service.proxy_id}, ${source.service_id}, 'GET', ${source.path}, ${sourceResponse.status})`;
+      VALUES (${src.service.proxy_id}, ${source.service_id}, 'GET', ${source.path.split("?")[0]}, ${sourceResponse.status})`;
     await sql`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
-      VALUES (${dst.service.proxy_id}, ${destination.service_id}, ${destination.method || "PUT"}, ${destination.path}, ${destinationResponse.status})`;
+      VALUES (${dst.service.proxy_id}, ${destination.service_id}, ${destination.method || "PUT"}, ${destination.path.split("?")[0]}, ${destinationResponse.status})`;
     return Response.json({
       ok: true,
       source_status: sourceResponse.status,
