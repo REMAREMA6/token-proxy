@@ -247,11 +247,10 @@ test("automation creation options render and GitHub host is fixed",async({page},
  await page.goto("/services/new?type=sanity");
  await expect(page.getByRole("heading",{name:/create a sanity automation/i})).toBeVisible();
  await expect(page.getByText("Built-in service",{exact:true})).toBeVisible();
- await expect(page.getByLabel("Sanity project ID")).toBeVisible();
  await expect(page.getByText("api.sanity.io",{exact:true})).toBeVisible();
+ await expect(page.getByLabel("Sanity project ID")).toHaveCount(0);
  await expect(page.getByLabel("Allowed hosts")).toHaveCount(0);
  await expect(page.getByLabel("Service name")).toHaveCount(0);
- await page.getByLabel("Sanity project ID").fill("abcdefgh");
  await expect(page.getByRole("button",{name:"Create service"})).toBeEnabled();
  await captureAndValidate(page,"sanity-automation-"+testInfo.project.name);
 

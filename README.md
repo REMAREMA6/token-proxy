@@ -27,7 +27,7 @@ A service is separate from a proxy. It has a name, a type (direct or automation)
 - **Direct service:** instructions for an agent to reach one or more allowed API hosts.
 - **Custom automation service:** works the same way, with your own task instructions.
 - **Built-in GitHub automation:** a fixed product service for `api.github.com`.
-- **Built-in Sanity automation:** a fixed product service for `api.sanity.io` and the exact project host `<project-id>.api.sanity.io`. Enter the eight-character project ID when creating it.
+- **Built-in Sanity automation:** a fixed product service for the global Sanity API and all valid project API hosts (`<project-id>.api.sanity.io`). No project ID is required at creation; the account-level token determines which projects and operations are accessible.
 - **Built-in Cloudflare automation:** a fixed product service for `api.cloudflare.com`.
   
 All three built-in automation services support API requests and command requests through the same `proxy_request` MCP tool. Sanity command requests use the installed `sanity` CLI and receive the saved token as `SANITY_AUTH_TOKEN`. Cloudflare command requests use the installed `wrangler` CLI and receive the saved token as `CLOUDFLARE_API_TOKEN`. The command runner uses a fresh temporary directory for each request, so commands requiring local project files or persistent workspace state are not supported.
