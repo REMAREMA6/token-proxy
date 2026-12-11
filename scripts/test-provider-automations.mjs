@@ -126,6 +126,38 @@ assert.equal(cloudflareR2Download.status,200,await cloudflareR2Download.clone().
 const cloudflareR2Downloaded=Buffer.from(await cloudflareR2Download.arrayBuffer());
 assert.equal(cloudflareR2Downloaded.byteLength,512*1024);
 assert.equal(cloudflareR2Downloaded[0],0x72);
+
+const transferBody = {
+  source: { service_id: sanity.id, service_key: sanityAccess.key, host: "cdn.sanity.io", path: "/files/abcdefgh/testdataset/file-fixture.bin" },
+  destination: { service_id: cloudflare.id, service_key: cloudflareAccess.key, host: "api.cloudflare.com", path: cloudflareR2Path, method: "PUT" },
+};
+const providerTransfer = await fetch(base + "/api/transfers", {
+  method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(transferBody),
+});
+assert.equal(providerTransfer.status, 200, await providerTransfer.clone().text());
+const providerTransferResult = await providerTransfer.json();
+assert.equal(providerTransferResult.ok, true);
+assert.equal(providerTransferResult.bytes_transferred, 512 * 1024);
+assert.match(providerTransferResult.sha256, /^[a-f0-9]{64}$/);
+assert.equal(providerTransferResult.byte_count_verified, true);
+assert.equal(providerTransferResult.checksum_verified, false);
+const mcpProviderTransfer = await fetch(base + "/api/mcp", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 41, method: "tools/call", params: {
+    name: "proxy_request", arguments: { mode: "transfer", ...transferBody },
+  } }),
+});
+assert.equal(mcpProviderTransfer.status, 200, await mcpProviderTransfer.clone().text());
+const mcpProviderTransferResult = await mcpProviderTransfer.json();
+assert.equal(mcpProviderTransferResult.result.isError, false, JSON.stringify(mcpProviderTransferResult));
+assert.match(mcpProviderTransferResult.result.content[0].text, /bytes_transferred/);
+assert.doesNotMatch(JSON.stringify(mcpProviderTransferResult), /file-fixture|base64/i);
+const transferBadHost = await fetch(base + "/api/transfers", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ ...transferBody, source: { ...transferBody.source, host: "example.com" } }),
+});
+assert.equal(transferBadHost.status, 403);
+
 const mcpCloudflareApi=await mcpApi(cloudflare,"api.cloudflare.com","/client/v4/user/tokens/verify",cloudflareAccess.key);
 assert.equal(mcpCloudflareApi.status,200);
 const mcpCloudflareApiResult=await mcpCloudflareApi.json();
