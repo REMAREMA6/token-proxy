@@ -82,6 +82,26 @@ assert.equal(directReleaseUpload.status, 201, await directReleaseUpload.clone().
 const directReleaseResult = await directReleaseUpload.json();
 assert.equal(directReleaseResult.size, releaseAssetBytes.byteLength);
 
+const repositoryContentWrite = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/contents/agent-note.txt", {
+  method: "PUT", headers: { authorization: "Bearer " + key, "content-type": "application/json" },
+  body: JSON.stringify({ message: "Create agent note", content: Buffer.from("proxy upload fixture").toString("base64"), branch: "main" }),
+});
+assert.equal(repositoryContentWrite.status, 201, await repositoryContentWrite.clone().text());
+assert.equal((await repositoryContentWrite.json()).content.path, "agent-note.txt");
+
+const mcpRepositoryContentWrite = await fetch(base + "/api/mcp", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "proxy_request", arguments: {
+    mode: "api", service_id: service.id, service_key: key, host: "api.github.com", method: "PUT",
+    path: "/repos/example/fixture-repo/contents/agent-note.txt",
+    body: { message: "Create agent note", content: Buffer.from("proxy upload fixture").toString("base64"), branch: "main" },
+  } } }),
+});
+assert.equal(mcpRepositoryContentWrite.status, 200, await mcpRepositoryContentWrite.clone().text());
+const mcpRepositoryContentPayload = await mcpRepositoryContentWrite.json();
+assert.equal(mcpRepositoryContentPayload.result.isError, false, JSON.stringify(mcpRepositoryContentPayload));
+assert.match(mcpRepositoryContentPayload.result.content[0].text, /agent-note\.txt/);
+
 const releaseDownload = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/releases/assets/7", {
   headers: { authorization: "Bearer " + key, accept: "application/octet-stream", "x-token-proxy-transfer": "stream" },
 });
