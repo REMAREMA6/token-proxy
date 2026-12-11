@@ -40,6 +40,9 @@ async function command(service,host,executable,args,key) {
 async function mcpCommand(service,host,executable,args,key) {
   return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"command",service_id:service.id,service_key:key,host,command:executable,args}}})});
 }
+async function mcpApi(service,host,path,key) {
+  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"api",service_id:service.id,service_key:key,host,method:"GET",path}}})});
+}
 
 const invalid=await request("/api/services",{method:"POST",body:JSON.stringify({proxy_id:fixture.proxyId,type:"automation",template:"sanity",project_id:"bad"})});
 assert.equal(invalid.status,400,"Sanity template must require a valid project ID");
@@ -59,6 +62,13 @@ assert.equal(sanityGlobal.status,200,await sanityGlobal.clone().text());
 assert.equal((await sanityGlobal.json()).path,"/v2021-06-07/projects");
 const sanityProject=await api(sanity,"abcdefgh.api.sanity.io","/v2021-06-07/data/query/production?query=%2A",sanityAccess.key);
 assert.equal(sanityProject.status,200,await sanityProject.clone().text());
+
+const mcpSanityApi=await mcpApi(sanity,"api.sanity.io","/v2021-06-07/projects",sanityAccess.key);
+assert.equal(mcpSanityApi.status,200);
+const mcpSanityApiResult=await mcpSanityApi.json();
+assert.equal(mcpSanityApiResult.result.isError,false,JSON.stringify(mcpSanityApiResult));
+assert.match(mcpSanityApiResult.result.content[0].text,/HTTP 200/);
+assert.match(mcpSanityApiResult.result.content[0].text,/v2021-06-07\/projects/);
 
 const sanityVersion=await command(sanity,"api.sanity.io","sanity",["--version"],sanityAccess.key);
 assert.equal(sanityVersion.status,200,await sanityVersion.clone().text());
@@ -81,6 +91,13 @@ assert.match(cloudflareAccess.skill,/mode: "command"/);
 const cloudflareApi=await api(cloudflare,"api.cloudflare.com","/client/v4/user/tokens/verify",cloudflareAccess.key);
 assert.equal(cloudflareApi.status,200,await cloudflareApi.clone().text());
 assert.equal((await cloudflareApi.json()).path,"/client/v4/user/tokens/verify");
+const mcpCloudflareApi=await mcpApi(cloudflare,"api.cloudflare.com","/client/v4/user/tokens/verify",cloudflareAccess.key);
+assert.equal(mcpCloudflareApi.status,200);
+const mcpCloudflareApiResult=await mcpCloudflareApi.json();
+assert.equal(mcpCloudflareApiResult.result.isError,false,JSON.stringify(mcpCloudflareApiResult));
+assert.match(mcpCloudflareApiResult.result.content[0].text,/HTTP 200/);
+assert.match(mcpCloudflareApiResult.result.content[0].text,/client\/v4\/user\/tokens\/verify/);
+
 const cloudflareVersion=await command(cloudflare,"api.cloudflare.com","wrangler",["--version"],cloudflareAccess.key);
 assert.equal(cloudflareVersion.status,200,await cloudflareVersion.clone().text());
 const cloudflareVersionResult=await cloudflareVersion.json();
