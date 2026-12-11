@@ -129,7 +129,7 @@ async function run(req, ctx) {
   if (!service) return err(404, "Service not found");
   const [allowed] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
-  const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\\.api\\.sanity\\.io$/.test(host);
+  const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\.api\.sanity\.io$/.test(host);
   // Account-level Sanity tokens may access any project the token permits.
   // This narrow hostname rule applies only to the built-in Sanity service.
   if (!allowed && !sanityProjectHost) return err(403, "Host is not allowed for this service");

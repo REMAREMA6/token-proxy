@@ -48,7 +48,7 @@ const download = await fetch(base + `/api/forward/${serviceId}/example.com/strea
   headers: { ...auth, "x-token-proxy-transfer": "stream" },
 });
 assert.equal(download.status, 200);
-assert.match(download.headers.get("content-disposition") || "", /fixture\\.bin/);
+assert.match(download.headers.get("content-disposition") || "", /fixture\.bin/);
 const downloaded = Buffer.from(await download.arrayBuffer());
 assert.equal(downloaded.byteLength, 1536 * 1024);
 assert.equal(downloaded[0], 0x5a);
