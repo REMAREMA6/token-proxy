@@ -104,6 +104,7 @@ async function run(req, ctx) {
   const contentType = req.headers.get("content-type");
   if (body && contentType) headers.set("content-type", contentType);
   const controller = new AbortController();
+  let requestExceededLimit = false;
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let upstream;
   try {
@@ -112,6 +113,7 @@ async function run(req, ctx) {
       ...(body ? { duplex: "half" } : {}),
     });
     const responseHeaders = safeResponseHeaders(upstream);
+    if (transferMode && isTextual(upstream.headers.get("content-type"))) responseHeaders.delete("content-length");
     let responseBody = method === "HEAD" || [204, 205, 304].includes(upstream.status) ? null : await upstream.arrayBuffer();
     const contentTypeOut = upstream.headers.get("content-type") || "";
     if (responseBody && /^(text\/|application\/(json|xml|javascript)|.*\\+(json|xml))/i.test(contentTypeOut)) {
