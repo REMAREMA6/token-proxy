@@ -7,8 +7,11 @@ import ServiceForm from "@/components/ServiceForm";
 export const dynamic="force-dynamic";
 export default async function NewServicePage({searchParams}){
  const uid=await currentUser();if(!uid)redirect("/api/logout?next=/login");
- const params=await searchParams||{},template=params.type==="github"?"github":"custom",type=params.type==="automation"||template==="github"?"automation":"direct";
+ const params=await searchParams||{};
+ const template=["github","sanity","cloudflare"].includes(params.type)?params.type:"custom";
+ const type=template!=="custom"||params.type==="automation"?"automation":"direct";
  const proxies=await sql`SELECT id,name,is_active FROM proxies WHERE user_id=${uid} ORDER BY created_at DESC`;
- const title=template==="github"?"GitHub automation":type==="automation"?"custom automation":"direct service";
- return <AppShell><div className="page narrow"><Link className="back" href="/services">← All services</Link><div className="hero"><h1>Create a <em>{title}.</em></h1><p>{template==="github"?"Choose the saved GitHub token. The built-in GitHub instructions and api.github.com host are fixed.":"Choose a saved token, then decide which API hosts an agent may access."}</p></div><ServiceForm proxies={proxies} type={type} template={template}/></div></AppShell>;
+ const title=template==="github"?"GitHub automation":template==="sanity"?"Sanity automation":template==="cloudflare"?"Cloudflare automation":type==="automation"?"custom automation":"direct service";
+ const description=template==="github"?"Connect a saved GitHub token. The built-in instructions and api.github.com host are fixed.":template==="sanity"?"Connect a saved Sanity API token and enter the project ID. The service allows the global API and that project's API host.":template==="cloudflare"?"Connect a saved Cloudflare API token. The built-in service is fixed to api.cloudflare.com.":"Choose a saved token, then decide which API hosts an agent may access.";
+ return <AppShell><div className="page narrow"><Link className="back" href="/services">← All services</Link><div className="hero"><h1>Create a <em>{title}.</em></h1><p>{description}</p></div><ServiceForm proxies={proxies} type={type} template={template}/></div></AppShell>;
 }
