@@ -77,8 +77,9 @@ assert.equal(sanityVersionResult.exit_code,0);
 assert.match(sanityVersionResult.stdout,/\d+\.\d+/);
 const sanityEnv=await command(sanity,"api.sanity.io","node",["-e","process.stdout.write(process.env.SANITY_AUTH_TOKEN===process.env.TOKEN?'sanity-env-ok':'missing')"],sanityAccess.key);
 assert.equal(sanityEnv.status,200);
-assert.equal((await sanityEnv.json()).stdout,"sanity-env-ok");
-assert.ok(!(await sanityEnv.clone().text()).includes(fixture.token));
+const sanityEnvText=await sanityEnv.text();
+assert.equal(JSON.parse(sanityEnvText).stdout,"sanity-env-ok");
+assert.ok(!sanityEnvText.includes(fixture.token));
 
 const cloudflare=await createService("cloudflare");
 assert.deepEqual(cloudflare.hosts,["api.cloudflare.com"]);
