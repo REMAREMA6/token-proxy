@@ -171,7 +171,8 @@ export async function POST(req) {
     return item && typeof item === "object" && !Array.isArray(item) &&
       Object.keys(item).every((key) => ["service_id", "service_key", "host", "path", "method"].includes(key)) &&
       typeof item.service_id === "string" && typeof item.service_key === "string" &&
-      typeof item.host === "string" && typeof item.path === "string" && validPath(item.path) &&\n      (item.method === undefined || ["POST", "PUT"].includes(item.method));
+      typeof item.host === "string" && typeof item.path === "string" && validPath(item.path) &&
+      (item.method === undefined || ["POST", "PUT"].includes(item.method));
   })) return error(400, "Each endpoint requires service_id, service_key, host and an absolute API path; destination method may be POST or PUT");
   if (source.service_id === destination.service_id) return error(400, "Source and destination must be different services");
 
