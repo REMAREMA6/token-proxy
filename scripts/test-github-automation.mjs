@@ -125,12 +125,14 @@ assert.equal(rawFileBytes[0], 0x62);
 
 const untrustedArtifactRedirect = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/actions/artifacts/99/zip", {
   headers: { authorization: "Bearer " + key, "x-token-proxy-transfer": "stream" },
+  redirect: "manual",
 });
 assert.equal(untrustedArtifactRedirect.status, 302);
 assert.equal(untrustedArtifactRedirect.headers.get("location"), "https://example.com/untrusted-artifact.zip");
 
 const redirectLoop = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/releases/assets/8", {
   headers: { authorization: "Bearer " + key, accept: "application/octet-stream", "x-token-proxy-transfer": "stream" },
+  redirect: "manual",
 });
 assert.equal(redirectLoop.status, 302);
 assert.equal(redirectLoop.headers.get("location"), "http://127.0.0.1:4010/stream/redirect-hop-4");
