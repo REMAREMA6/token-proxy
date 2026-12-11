@@ -15,6 +15,8 @@ const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
 const BODY_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
 const TIMEOUT_MS = 30_000;
 const MAX_OUT = 60_000; // characters returned to the AI
+const MAX_MCP_BINARY_BYTES = 512 * 1024;
+const MAX_MCP_REQUEST_BYTES = 1024 * 1024;
 
 function rpcResult(id, result) {
   return { jsonrpc: "2.0", id, result };
@@ -44,9 +46,13 @@ const TOOL = {
         description: "Path and optional query, starting with '/', e.g. /repos/owner/name/issues?state=open",
       },
       body: {
-        description: "Optional body for POST, PUT, PATCH, DELETE in API mode. An object or array is sent as JSON.",
+        description: "Optional JSON/text body for POST, PUT, PATCH, DELETE in API mode.",
         type: ["object", "array", "string", "number", "boolean", "null"],
       },
+      body_base64: { type: "string", description: "Optional binary upload body, base64 encoded. Maximum 512 KiB per MCP call; use provider multipart/chunk APIs for larger uploads." },
+      content_type: { type: "string", description: "Content-Type for body_base64 uploads; defaults to application/octet-stream." },
+      content_range: { type: "string", description: "Optional Content-Range for an upstream multipart/chunk upload, e.g. bytes 0-65535/1000000." },
+      range: { type: "string", description: "Optional explicit byte range for binary downloads, e.g. bytes=0-524287. Maximum 512 KiB per MCP response; upstream must support HTTP Range." },
       command: { type: "string", description: "Executable name for command mode, for example gh." },
       args: { type: "array", items: { type: "string" }, description: "Argument array for command mode. Do not use a shell command string." },
     },
@@ -79,6 +85,72 @@ function validServiceKey(key) {
 function validHost(host) {
   return typeof host === "string" && host.length <= 253 && host === host.toLowerCase() && !host.endsWith(".") && host.split(".").every(p => /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(p));
 }
+
+function parseByteRange(value) {
+  if (typeof value !== "string") return null;
+  const match = /^bytes=(\d+)-(\d+)$/.exec(value);
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end < start) return null;
+  const size = end - start + 1;
+  if (size < 1 || size > MAX_MCP_BINARY_BYTES) return null;
+  return { start, end, size };
+}
+
+function decodeBinaryBody(value) {
+  if (typeof value !== "string" || !value || value.length > Math.ceil(MAX_MCP_BINARY_BYTES / 3) * 4) return null;
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) return null;
+  const bytes = Buffer.from(value, "base64");
+  if (!bytes.length || bytes.length > MAX_MCP_BINARY_BYTES || bytes.toString("base64") !== value) return null;
+  return bytes;
+}
+
+function validContentRange(value, byteLength) {
+  if (typeof value !== "string" || value.length > 120) return false;
+  const match = /^bytes (\d+)-(\d+)\/(\d+|\*)$/.exec(value);
+  if (!match) return false;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  return Number.isSafeInteger(start) && Number.isSafeInteger(end) && end >= start && end - start + 1 === byteLength;
+}
+
+async function readBoundedBinary(response) {
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_MCP_BINARY_BYTES) {
+      await reader.cancel("MCP binary response limit exceeded").catch(() => {});
+      return null;
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total);
+}
+
+async function readBoundedRequest(req) {
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_MCP_REQUEST_BYTES) {
+      await reader.cancel("MCP request body limit exceeded").catch(() => {});
+      return null;
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total).toString("utf8");
+}
+
 
 // Always call our own proxy inside this container. We never build the target from request
 // headers, so a caller cannot point this server at another address.
@@ -127,28 +199,78 @@ async function callProxy(args) {
   if (!METHODS.includes(method)) return textResult(`Unsupported method: ${method || "(none)"}`, true);
   if (!validPath(path)) return textResult("Bad path. It must start with '/' and stay on the proxy's host.", true);
   const url = `${ownBase()}/api/forward/${encodeURIComponent(serviceId)}/${encodeURIComponent(host)}${path}`;
-  const headers = { authorization: `Bearer ${serviceKey}`, accept: "application/json, text/plain;q=0.9, */*;q=0.5", "user-agent": "token-proxy-mcp" };
+  const headers = { authorization: "Bearer " + serviceKey, accept: "application/json, text/plain;q=0.9, */*;q=0.5", "user-agent": "token-proxy-mcp" };
   let body;
-  if (BODY_METHODS.includes(method) && args.body !== undefined && args.body !== null) {
+  if (args.body_base64 !== undefined) {
+    if (!BODY_METHODS.includes(method) || (args.body !== undefined && args.body !== null)) {
+      return textResult("body_base64 is only valid for a body method and cannot be combined with body.", true);
+    }
+    const binaryUpload = decodeBinaryBody(args.body_base64);
+    if (!binaryUpload) return textResult("Invalid binary body. Provide valid base64 data no larger than 512 KiB.", true);
+    const contentType = args.content_type || "application/octet-stream";
+    if (typeof contentType !== "string" || contentType.length > 200 || /[\r\n]/.test(contentType)) {
+      return textResult("Invalid content_type.", true);
+    }
+    if (args.content_range !== undefined && !validContentRange(args.content_range, binaryUpload.byteLength)) {
+      return textResult("Invalid content_range or its byte count does not match body_base64.", true);
+    }
+    headers["content-type"] = contentType;
+    headers["x-token-proxy-transfer"] = "stream";
+    if (args.content_range) headers["content-range"] = args.content_range;
+    body = binaryUpload;
+  } else if (args.content_range !== undefined) {
+    return textResult("content_range requires body_base64.", true);
+  } else if (BODY_METHODS.includes(method) && args.body !== undefined && args.body !== null) {
     if (typeof args.body === "string") body = args.body;
     else { body = JSON.stringify(args.body); headers["content-type"] = "application/json"; }
   }
+
+  let requestedRange = null;
+  if (args.range !== undefined) {
+    requestedRange = parseByteRange(args.range);
+    if (!requestedRange) return textResult("Invalid range. Use an explicit byte range no larger than 512 KiB, e.g. bytes=0-524287.", true);
+    headers.range = args.range;
+    headers["x-token-proxy-transfer"] = "stream";
+  }
+
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(url, { method, headers, body, redirect: "manual", signal: ac.signal });
     const contentType = res.headers.get("content-type") || "";
     const isError = res.status >= 400;
-    if (method === "HEAD") return textResult(`HTTP ${res.status}`, isError);
+    if (method === "HEAD") return textResult("HTTP " + res.status, isError);
+    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+      return textResult("HTTP " + res.status + "\nUpstream redirect URL: " + res.headers.get("location") + "\nOnly follow a provider redirect when its hostname is expected for this provider.", isError);
+    }
     if (!isTextual(contentType)) {
-      const size = (await res.arrayBuffer()).byteLength;
-      return textResult(`HTTP ${res.status}\n[Binary response: ${contentType || "unknown type"}, ${size} bytes. Not returned through the MCP.]`, isError);
+      if (requestedRange && res.status !== 206) {
+        await res.body?.cancel().catch(() => {});
+        return textResult("HTTP " + res.status + "\nThe upstream did not honor the Range request. Chunked MCP downloads require upstream HTTP Range support.", true);
+      }
+      const contentLength = Number(res.headers.get("content-length"));
+      if (Number.isSafeInteger(contentLength) && contentLength > MAX_MCP_BINARY_BYTES) {
+        await res.body?.cancel().catch(() => {});
+        return textResult("HTTP " + res.status + "\nBinary response is " + contentLength + " bytes. MCP returns at most 512 KiB per call; request an explicit Range of at most 512 KiB if the provider supports it.", true);
+      }
+      const bytes = await readBoundedBinary(res);
+      if (bytes === null) {
+        return textResult("HTTP " + res.status + "\nBinary response exceeds the 512 KiB MCP response limit. Request explicit byte ranges if the provider supports them, or use direct HTTP streaming.", true);
+      }
+      const contentRange = res.headers.get("content-range");
+      return {
+        content: [
+          { type: "text", text: "HTTP " + res.status + "\nBinary resource: " + bytes.byteLength + " bytes; " + (contentType || "application/octet-stream") + (contentRange ? "; " + contentRange : "") + "." },
+          { type: "resource", resource: { uri: "token-proxy://binary/" + serviceId, mimeType: contentType || "application/octet-stream", blob: bytes.toString("base64") } },
+        ],
+        isError,
+      };
     }
     let text = await res.text();
     text = text.split(serviceKey).join("[REDACTED]");
     let note = "";
     if (text.length > MAX_OUT) { text = text.slice(0, MAX_OUT); note = " (output truncated)"; }
-    return textResult(`HTTP ${res.status}${note}\n${text}`, isError);
+    return textResult("HTTP " + res.status + note + "\n" + text, isError);
   } catch (e) {
     return textResult(e?.name === "AbortError" ? "The proxy took too long to answer." : "The proxy request failed.", true);
   } finally { clearTimeout(timer); }
@@ -183,8 +305,14 @@ async function handleMessage(msg) {
 
 export async function POST(req) {
   let payload;
+  const contentLength = Number(req.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > MAX_MCP_REQUEST_BYTES) {
+    return NextResponse.json(rpcError(null, -32600, "MCP request body exceeds 1 MiB."), { status: 413 });
+  }
   try {
-    payload = await req.json();
+    const raw = await readBoundedRequest(req);
+    if (raw === null) return NextResponse.json(rpcError(null, -32600, "MCP request body exceeds 1 MiB."), { status: 413 });
+    payload = JSON.parse(raw);
   } catch {
     return NextResponse.json(rpcError(null, -32700, "Parse error"), { status: 400 });
   }

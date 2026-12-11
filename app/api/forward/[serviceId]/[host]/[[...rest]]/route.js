@@ -197,7 +197,7 @@ async function run(req, ctx) {
   const contentType = req.headers.get("content-type");
   if (BODY_METHODS.has(method) && contentType) headers.set("content-type", contentType);
   if (transferMode) {
-    for (const name of ["content-disposition", "content-range", "content-encoding"]) {
+    for (const name of ["content-disposition", "content-range", "content-encoding", "range"]) {
       const value = req.headers.get(name);
       if (value) headers.set(name, value);
     }

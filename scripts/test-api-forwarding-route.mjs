@@ -63,6 +63,39 @@ const redacted = await fetch(base + `/api/forward/${serviceId}/example.com/strea
 assert.equal(redacted.status, 200);
 assert.equal(await redacted.text(), "prefix:[REDACTED]:suffix");
 
+const mcpUploadBytes = Buffer.alloc(64 * 1024, 0x42);
+const mcpUploadResponse = await fetch(base + "/api/mcp", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "proxy_request", arguments: {
+    mode: "api", service_id: serviceId, service_key: serviceKey, host: "example.com",
+    method: "PUT", path: "/stream/upload", body_base64: mcpUploadBytes.toString("base64"),
+    content_type: "application/octet-stream",
+  } } }),
+});
+assert.equal(mcpUploadResponse.status, 200, await mcpUploadResponse.clone().text());
+const mcpUploadPayload = await mcpUploadResponse.json();
+assert.equal(mcpUploadPayload.result.isError, false, JSON.stringify(mcpUploadPayload));
+assert.match(mcpUploadPayload.result.content[0].text, /received_bytes.*65536/);
+
+const mcpDownloadResponse = await fetch(base + "/api/mcp", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "proxy_request", arguments: {
+    mode: "api", service_id: serviceId, service_key: serviceKey, host: "example.com",
+    method: "GET", path: "/stream/download", range: "bytes=0-524287",
+  } } }),
+});
+assert.equal(mcpDownloadResponse.status, 200, await mcpDownloadResponse.clone().text());
+const mcpDownloadPayload = await mcpDownloadResponse.json();
+assert.equal(mcpDownloadPayload.result.isError, false, JSON.stringify(mcpDownloadPayload));
+assert.equal(mcpDownloadPayload.result.content[1].type, "resource");
+const mcpDownloaded = Buffer.from(mcpDownloadPayload.result.content[1].resource.blob, "base64");
+assert.equal(mcpDownloaded.byteLength, 512 * 1024);
+assert.equal(createHash("sha256").update(mcpDownloaded).digest("hex"),
+  createHash("sha256").update(Buffer.alloc(512 * 1024, 0x5a)).digest("hex"));
+
+
 // Unknown-length/chunked uploads are limited while streaming, not only by Content-Length.
 const oversizedStream = new ReadableStream({
   start(controller) {
