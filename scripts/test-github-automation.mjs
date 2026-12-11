@@ -79,9 +79,16 @@ const customFile=await request("/api/services/"+customService.id+"/generate",{me
 assert.equal(customFile.status,200);
 const customSkill=await customFile.text();
 assert.ok(customSkill.includes("My own automation instructions."));
-assert.match(customSkill,/## MCP connection and setup/);
-assert.match(customSkill,/Streamable HTTP/);
+assert.match(customSkill,/## Access selection/);
+assert.match(customSkill,/Direct proxy access first/);
+assert.match(customSkill,/MCP fallback/);
+assert.match(customSkill,/Both access paths support \\*\\*API requests and command requests\\*\\*/);
+assert.match(customSkill,/## Direct HTTP endpoints/);
+assert.match(customSkill,/API requests:[\\s\\S]*Authorization Bearer header/);
+assert.match(customSkill,/Command requests:[\\s\\S]*separate argument array/);
+assert.match(customSkill,/## MCP fallback/);
 assert.match(customSkill,/proxy_request/);
+assert.doesNotMatch(customSkill,/## MCP connection and setup/);
 for(const id of [service.id,customService.id]) assert.equal((await request("/api/services/"+id,{method:"DELETE"})).status,200);
 assert.equal(psql("SELECT count(*) FROM services WHERE id IN ('"+service.id+"','"+customService.id+"')"),"0");
 assert.equal(psql("SELECT count(*) FROM proxies WHERE id='"+fixture.proxyId+"'"),"1");
