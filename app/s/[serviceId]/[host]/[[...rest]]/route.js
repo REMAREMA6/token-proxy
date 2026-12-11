@@ -38,13 +38,17 @@ async function run(req, ctx) {
   for (const row of keys) if (safeEqualHex(provided, row.kh)) { matchedKeyId = row.id; break; }
   if (!matchedKeyId) return err(401, "Invalid or revoked service key");
 
-  const [service] = await sql`SELECT s.id AS service_id, s.proxy_id, p.is_active
+  const [service] = await sql`SELECT s.id AS service_id, s.proxy_id, s.automation_template, p.is_active
     FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = ${serviceId}`;
   if (!service) return err(404, "Service not found");
   const [allowed] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
-  // This rejection happens before reading or executing the command. A denied host never reaches Docker.
-  if (!allowed) return err(403, "Host is not allowed for this service");
+  const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\.api\.sanity\.io$/.test(host);
+  // Account-level Sanity tokens may access any project the token permits.
+  // This narrow hostname rule applies only to the built-in Sanity service.
+  if (!allowed && !sanityProjectHost) return err(403, "Host is not allowed for this service");
+  const allowedHost = allowed?.host || host;
+
   if (!service.is_active) return err(403, "This proxy is switched off by its owner.");
 
   const [{ count }] = await sql`SELECT count(*)::int AS count FROM request_logs
@@ -76,7 +80,7 @@ async function run(req, ctx) {
 
   let result;
   try {
-    result = await runCommand({ ...body, token, host: allowed.host });
+    result = await runCommand({ ...body, token, host: allowedHost });
   } catch (error) {
     console.error("command proxy error:", error?.message || error);
     await log(service.proxy_id, serviceId, body.command, 500);
