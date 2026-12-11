@@ -177,10 +177,12 @@ async function run(req, ctx) {
   const [allowed] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
   const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\.api\.sanity\.io$/.test(host);
+  const sanityCdnHost = service.automation_template === "sanity" && host === "cdn.sanity.io";
   const githubUploadHost = service.automation_template === "github" && host === "uploads.github.com";
   // Account-level Sanity tokens may access any project the token permits.
-  // This narrow hostname rule applies only to the built-in Sanity service.
-  if (!allowed && !sanityProjectHost && !githubUploadHost) return err(403, "Host is not allowed for this service");
+  // Asset CDN access is read-only and never receives the Sanity API token.
+  if (!allowed && !sanityProjectHost && !sanityCdnHost && !githubUploadHost) return err(403, "Host is not allowed for this service");
+  if (sanityCdnHost && !["GET", "HEAD"].includes(method)) return err(405, "Sanity CDN access is read-only");
   const allowedHost = allowed?.host || host;
 
   if (!service.is_active) return err(403, "This proxy is switched off by its owner.");
@@ -192,21 +194,23 @@ async function run(req, ctx) {
     if (contentLength > limit) return err(413, transferMode ? "Transfer exceeds the configured size limit" : "Request too large");
   }
 
-  const [secret] = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
-    encode(nonce, 'hex') AS nonce, encode(auth_tag, 'hex') AS auth_tag,
-    encode(encrypted_dek, 'hex') AS encrypted_dek, key_version
-    FROM secrets WHERE proxy_id = ${service.proxy_id}`;
-  if (!secret) return err(500, "Token not configured");
-  let token;
-  try {
-    token = openToken({
-      ciphertext: Buffer.from(secret.ciphertext, "hex"),
-      nonce: Buffer.from(secret.nonce, "hex"),
-      authTag: Buffer.from(secret.auth_tag, "hex"),
-      encryptedDek: Buffer.from(secret.encrypted_dek, "hex"),
-      keyVersion: secret.key_version,
-    }, service.proxy_id);
-  } catch { return err(500, "Could not decrypt token"); }
+  let token = "";
+  if (!sanityCdnHost) {
+    const [secret] = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
+      encode(nonce, 'hex') AS nonce, encode(auth_tag, 'hex') AS auth_tag,
+      encode(encrypted_dek, 'hex') AS encrypted_dek, key_version
+      FROM secrets WHERE proxy_id = ${service.proxy_id}`;
+    if (!secret) return err(500, "Token not configured");
+    try {
+      token = openToken({
+        ciphertext: Buffer.from(secret.ciphertext, "hex"),
+        nonce: Buffer.from(secret.nonce, "hex"),
+        authTag: Buffer.from(secret.auth_tag, "hex"),
+        encryptedDek: Buffer.from(secret.encrypted_dek, "hex"),
+        keyVersion: secret.key_version,
+      }, service.proxy_id);
+    } catch { return err(500, "Could not decrypt token"); }
+  }
 
   const params = await ctx.params;
   const segments = Array.isArray(params.rest) ? params.rest : [];
@@ -224,10 +228,10 @@ async function run(req, ctx) {
   } catch { return err(400, "Invalid API target"); }
 
   const headers = new Headers({
-    accept: req.headers.get("accept") || "application/vnd.github+json",
-    authorization: `Bearer ${token}`,
+    accept: req.headers.get("accept") || (sanityCdnHost ? "*/*" : "application/vnd.github+json"),
     "user-agent": "token-proxy-api-forwarder",
   });
+  if (token) headers.set("authorization", `Bearer ${token}`);
   const contentType = req.headers.get("content-type");
   if (BODY_METHODS.has(method) && contentType) headers.set("content-type", contentType);
   if (transferMode && BODY_METHODS.has(method) && incomingContentLength !== null) headers.set("content-length", incomingContentLength);
