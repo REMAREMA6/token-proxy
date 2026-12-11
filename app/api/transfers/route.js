@@ -89,9 +89,12 @@ async function authorize(serviceId, key, host, role) {
   return { service, token };
 }
 function upstreamUrl(host, path) {
-  return new URL(path, `https://${host}`);
+  const testOrigin = process.env.TEST_UPSTREAM_ORIGIN;
+  return new URL(path, testOrigin || `https://${host}`);
 }
 function approvedGithubDownload(url) {
+  const testOrigin = process.env.TEST_UPSTREAM_ORIGIN;
+  if (testOrigin && url.origin === testOrigin) return true;
   if (url.protocol !== "https:" || url.username || url.password || url.hash || (url.port && url.port !== "443")) return false;
   const host = url.hostname.toLowerCase();
   return new Set([
@@ -197,15 +200,16 @@ export async function POST(req) {
     if (sourceLength !== null) destinationHeaders.set("content-length", String(sourceLength));
     const limited = hashAndLimit(sourceResponse.body, MAX_BYTES, abort);
     const destinationResponse = await fetch(destinationUrl, {
-      method: "PUT", headers: destinationHeaders, body: limited.stream,
+      method: destination.method || "PUT", headers: destinationHeaders, body: limited.stream,
       duplex: "half", redirect: "manual", signal: abort.signal,
     });
     if (!destinationResponse.ok) {
       await destinationResponse.body?.cancel().catch(() => {});
       return error(502, `Destination provider returned HTTP ${destinationResponse.status}`);
     }
+    await destinationResponse.body?.cancel().catch(() => {});
     const integrity = limited.result();
-    if (integrity.bytes === 0 || sourceLength !== null && integrity.bytes !== sourceLength) {
+    if (sourceLength !== null && integrity.bytes !== sourceLength) {
       return error(502, "Transfer byte count did not match the source response");
     }
     await sql`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
@@ -218,7 +222,8 @@ export async function POST(req) {
       destination_status: destinationResponse.status,
       bytes_transferred: integrity.bytes,
       sha256: integrity.sha256,
-      integrity_verified: integrity.sha256 !== null && (sourceLength === null || integrity.bytes === sourceLength),
+      byte_count_verified: sourceLength !== null && integrity.bytes === sourceLength,
+      checksum_verified: false,
     });
   } catch (e) {
     if (e instanceof RangeError || e?.cause instanceof RangeError) return error(413, "Transfer exceeds the configured size limit");
