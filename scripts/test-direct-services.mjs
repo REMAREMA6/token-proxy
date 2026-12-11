@@ -53,7 +53,7 @@ assert.ok(firstFile.includes("Command request:") && firstFile.includes("separate
 assert.match(firstFile, /### MCP fallback request formats/);
 assert.match(firstFile, /proxy_request/);
 assert.ok(firstFile.includes('mode: "api"') && firstFile.includes('mode: "command"'));
-assert.match(firstFile, /http:\\/\\/127\\.0\\.0\\.1:3000\\/api\\/mcp/);
+assert.ok(firstFile.includes("http://127.0.0.1:3000/api/mcp"));
 assert.doesNotMatch(firstFile, /## MCP connection and setup/);
 assert.match(firstFile, /## 2\. User instructions[\s\S]*Use the token only for the requested repository work\./);
 assert.match(firstFile, /## 3\. Additional information[\s\S]*CI fixture only\./);
