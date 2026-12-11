@@ -145,15 +145,17 @@ async function run(req, ctx) {
   const [allowed] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
   const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\.api\.sanity\.io$/.test(host);
+  const githubUploadHost = service.automation_template === "github" && host === "uploads.github.com";
   // Account-level Sanity tokens may access any project the token permits.
   // This narrow hostname rule applies only to the built-in Sanity service.
-  if (!allowed && !sanityProjectHost) return err(403, "Host is not allowed for this service");
+  if (!allowed && !sanityProjectHost && !githubUploadHost) return err(403, "Host is not allowed for this service");
   const allowedHost = allowed?.host || host;
 
   if (!service.is_active) return err(403, "This proxy is switched off by its owner.");
 
-  const contentLength = Number(req.headers.get("content-length"));
-  if (BODY_METHODS.has(method) && Number.isFinite(contentLength) && contentLength >= 0) {
+  const incomingContentLength = req.headers.get("content-length");
+  const contentLength = Number(incomingContentLength);
+  if (BODY_METHODS.has(method) && Number.isSafeInteger(contentLength) && contentLength >= 0) {
     const limit = transferMode ? maxTransferBytes : MAX_BODY;
     if (contentLength > limit) return err(413, transferMode ? "Transfer exceeds the configured size limit" : "Request too large");
   }
@@ -196,6 +198,7 @@ async function run(req, ctx) {
   });
   const contentType = req.headers.get("content-type");
   if (BODY_METHODS.has(method) && contentType) headers.set("content-type", contentType);
+  if (transferMode && BODY_METHODS.has(method) && incomingContentLength !== null) headers.set("content-length", incomingContentLength);
   if (transferMode) {
     for (const name of ["content-disposition", "content-range", "content-encoding", "range"]) {
       const value = req.headers.get(name);

@@ -22,6 +22,19 @@ assert.equal(service.automation_template,"github");
 assert.equal(service.name,"GitHub automation");
 assert.deepEqual(service.hosts,["api.github.com"]);
 assert.equal(psql("SELECT count(*) FROM service_hosts WHERE service_id='"+service.id+"' AND host='api.github.com'"),"1");
+
+const releaseAssetBytes = Buffer.alloc(128 * 1024, 0x43);
+const releaseAssetUpload = await fetch(base + "/api/forward/" + service.id + "/uploads.github.com/repos/example/fixture-repo/releases/7/assets?name=fixture.bin", {
+  method: "POST",
+  headers: { authorization: "Bearer " + key, "content-type": "application/octet-stream", "x-token-proxy-transfer": "stream" },
+  body: releaseAssetBytes,
+});
+assert.equal(releaseAssetUpload.status, 201, await releaseAssetUpload.clone().text());
+const releaseAssetResult = await releaseAssetUpload.json();
+assert.equal(releaseAssetResult.size, releaseAssetBytes.byteLength);
+assert.equal(releaseAssetResult.content_length, String(releaseAssetBytes.byteLength));
+
+
 console.log("PASS: built-in GitHub automation keeps its fixed api.github.com allowlist.");
 const generated=await request("/api/services/"+service.id+"/generate",{method:"POST"});
 assert.equal(generated.status,200);
@@ -83,6 +96,8 @@ const customService=(await custom.json()).service;
 const customFile=await request("/api/services/"+customService.id+"/generate",{method:"POST"});
 assert.equal(customFile.status,200);
 const customSkill=await customFile.text();
+const customKey = customSkill.match(/Service key: \\x60(px_live_[A-Za-z0-9_-]+)\\x60/)?.[1];
+assert.ok(customKey);
 assert.ok(customSkill.includes("My own automation instructions."));
 assert.match(customSkill,/### Choose the access path/);
 assert.match(customSkill,/Direct proxy access first/);
@@ -94,6 +109,14 @@ assert.match(customSkill,/x-token-proxy-transfer: stream/);
 assert.match(customSkill,/MCP binary responses are returned as resource content/);
 assert.match(customSkill,/body_base64/);
 assert.match(customSkill,/range: bytes=start-end/);
+
+const customGithubUploadHost = await fetch(base + "/api/forward/" + customService.id + "/uploads.github.com/repos/example/fixture-repo/releases/7/assets?name=fixture.bin", {
+  method: "POST",
+  headers: { authorization: "Bearer " + customKey, "content-type": "application/octet-stream", "x-token-proxy-transfer": "stream" },
+  body: Buffer.from("not-allowed"),
+});
+assert.equal(customGithubUploadHost.status, 403);
+
 assert.match(customSkill,/API request:[\s\S]*Authorization Bearer header/);
 assert.match(customSkill,/Command request:[\s\S]*separate argument array/);
 assert.match(customSkill,/### MCP fallback request formats/);

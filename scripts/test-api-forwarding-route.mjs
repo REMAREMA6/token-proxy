@@ -43,7 +43,9 @@ const upload = await fetch(base + `/api/forward/${serviceId}/example.com/stream/
   method: "PUT", headers: transferHeaders, body: uploadBytes,
 });
 assert.equal(upload.status, 200, await upload.clone().text());
-assert.equal((await upload.json()).received_bytes, uploadBytes.byteLength);
+const uploadResult = await upload.json();
+assert.equal(uploadResult.received_bytes, uploadBytes.byteLength);
+assert.equal(uploadResult.content_length, String(uploadBytes.byteLength));
 
 const download = await fetch(base + `/api/forward/${serviceId}/example.com/stream/download`, {
   headers: { ...auth, "x-token-proxy-transfer": "stream" },
