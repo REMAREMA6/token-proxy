@@ -26,7 +26,11 @@ A service is separate from a proxy. It has a name, a type (direct or automation)
 
 - **Direct service:** instructions for an agent to reach one or more allowed API hosts.
 - **Custom automation service:** works the same way, with your own task instructions.
-- **Built-in GitHub automation:** a fixed product service for `api.github.com`. Its access instructions and allowed host cannot be edited.
+- **Built-in GitHub automation:** a fixed product service for `api.github.com`.
+- **Built-in Sanity automation:** a fixed product service for `api.sanity.io` and the exact project host `<project-id>.api.sanity.io`. Enter the eight-character project ID when creating it.
+- **Built-in Cloudflare automation:** a fixed product service for `api.cloudflare.com`.
+  
+All three built-in automation services support API requests and command requests through the same `proxy_request` MCP tool. Sanity command requests use the installed `sanity` CLI and receive the saved token as `SANITY_AUTH_TOKEN`. Cloudflare command requests use the installed `wrangler` CLI and receive the saved token as `CLOUDFLARE_API_TOKEN`. The command runner uses a fresh temporary directory for each request, so commands requiring local project files or persistent workspace state are not supported.
 
 You can edit a service's name, proxy, allowed hosts and saved text later. Allowed hosts belong to the service, not the proxy. An agent cannot change the destination by changing the URL path, request headers or following a redirect. If two services share a proxy, each service is still limited to its own host list.
 
@@ -69,7 +73,7 @@ https://<your-site>/s/<service-id>/<allowed-host>/<api-path>
 
 The agent sends the service key as a bearer credential. Token Proxy checks that the key belongs to the service, checks that the proxy is on, verifies the requested host against that service's allowlist, and then forwards the request with the real token attached.
 
-The built-in GitHub automation uses the same service route, locked to `api.github.com`.
+The built-in GitHub automation uses the same service route, locked to `api.github.com`. Sanity and Cloudflare use the same API-forwarding route and command-execution route, with their own fixed host configuration. API requests use Bearer-token authentication. Command requests execute the installed provider CLI with an executable name and separate argument array; they do not accept shell command strings.
 
 ## Security and storage
 
@@ -103,11 +107,11 @@ cp .env.example .env.local
 npm run dev
 ```
 
-The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`. The Render Docker container applies the idempotent migrations (`001_services.sql`, `002_automation_template.sql`, `003_user_ai_providers.sql`) in order at startup before Next.js starts.
+The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`. The Render Docker container applies the idempotent migrations (`001_services.sql` through `005_provider_automation_templates.sql`) in order at startup before Next.js starts. The runtime image includes the GitHub CLI, Sanity CLI and Cloudflare Wrangler CLI.
 
 ## Tests
 
-GitHub Actions runs lint, production build, responsive browser tests, migration/legacy-route verification and isolated acceptance tests for token creation, service host restrictions, service-key rotation, GitHub automation and isolated helper tests using synthetic credentials and mocked provider endpoints.
+GitHub Actions runs lint, production build, responsive browser tests, migration/legacy-route verification and isolated acceptance tests for token creation, service host restrictions, service-key rotation, GitHub automation, Sanity and Cloudflare automation, and isolated helper tests using synthetic credentials and mocked provider endpoints.
 
 Use synthetic credentials and an isolated test database. Never run destructive tests against the production database or print real secrets.
 
