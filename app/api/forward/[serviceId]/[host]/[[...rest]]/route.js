@@ -194,7 +194,7 @@ async function run(req, ctx) {
     if (contentLength > limit) return err(413, transferMode ? "Transfer exceeds the configured size limit" : "Request too large");
   }
 
-  let token = "";
+  let token = null;
   if (!sanityCdnHost) {
     const [secret] = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
       encode(nonce, 'hex') AS nonce, encode(auth_tag, 'hex') AS auth_tag,
@@ -309,7 +309,7 @@ async function run(req, ctx) {
         responseBody = limitedStream(stream, maxTransferBytes, () => controller.abort(), () => clearTimeout(timer));
       } else {
         const responseBytes = await upstream.arrayBuffer();
-        if (isTextual(upstream.headers.get("content-type"))) {
+        if (isTextual(upstream.headers.get("content-type")) && token) {
           const redacted = Buffer.from(responseBytes).toString("utf8").split(token).join("[REDACTED]");
           responseBody = Buffer.from(redacted);
         } else {
