@@ -100,10 +100,10 @@ const mcpReleaseDownload = await fetch(base + "/api/mcp", {
   } } }),
 });
 assert.equal(mcpReleaseDownload.status, 200, await mcpReleaseDownload.clone().text());
-const mcpReleasePayload = await mcpReleaseDownload.json();
-assert.equal(mcpReleasePayload.result.isError, false, JSON.stringify(mcpReleasePayload));
-assert.equal(mcpReleasePayload.result.content[1].type, "resource");
-const mcpReleaseBytes = Buffer.from(mcpReleasePayload.result.content[1].resource.blob, "base64");
+const mcpReleaseDownloadPayload = await mcpReleaseDownload.json();
+assert.equal(mcpReleaseDownloadPayload.result.isError, false, JSON.stringify(mcpReleaseDownloadPayload));
+assert.equal(mcpReleaseDownloadPayload.result.content[1].type, "resource");
+const mcpReleaseBytes = Buffer.from(mcpReleaseDownloadPayload.result.content[1].resource.blob, "base64");
 assert.equal(mcpReleaseBytes.byteLength, 512 * 1024);
 assert.equal(mcpReleaseBytes[0], 0x6b);
 
