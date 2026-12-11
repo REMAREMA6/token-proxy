@@ -95,6 +95,32 @@ assert.equal(mcpDownloaded.byteLength, 512 * 1024);
 assert.equal(createHash("sha256").update(mcpDownloaded).digest("hex"),
   createHash("sha256").update(Buffer.alloc(512 * 1024, 0x5a)).digest("hex"));
 
+const invalidMcpRangeResponse = await fetch(base + "/api/mcp", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 13, method: "tools/call", params: { name: "proxy_request", arguments: {
+    mode: "api", service_id: serviceId, service_key: serviceKey, host: "example.com",
+    method: "GET", path: "/stream/download", range: "bytes=0-524288",
+  } } }),
+});
+const invalidMcpRangePayload = await invalidMcpRangeResponse.json();
+assert.equal(invalidMcpRangePayload.result.isError, true);
+assert.match(invalidMcpRangePayload.result.content[0].text, /Invalid range/);
+
+const tooLargeMcpUpload = Buffer.alloc(512 * 1024 + 1, 0x41);
+const tooLargeMcpUploadResponse = await fetch(base + "/api/mcp", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 14, method: "tools/call", params: { name: "proxy_request", arguments: {
+    mode: "api", service_id: serviceId, service_key: serviceKey, host: "example.com",
+    method: "PUT", path: "/stream/upload", body_base64: tooLargeMcpUpload.toString("base64"),
+  } } }),
+});
+const tooLargeMcpUploadPayload = await tooLargeMcpUploadResponse.json();
+assert.equal(tooLargeMcpUploadPayload.result.isError, true);
+assert.match(tooLargeMcpUploadPayload.result.content[0].text, /no larger than 512 KiB/);
+
+
 
 // Unknown-length/chunked uploads are limited while streaming, not only by Content-Length.
 const oversizedStream = new ReadableStream({

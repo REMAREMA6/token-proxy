@@ -53,6 +53,7 @@ const TOOL = {
       content_type: { type: "string", description: "Content-Type for body_base64 uploads; defaults to application/octet-stream." },
       content_range: { type: "string", description: "Optional Content-Range for an upstream multipart/chunk upload, e.g. bytes 0-65535/1000000." },
       range: { type: "string", description: "Optional explicit byte range for binary downloads, e.g. bytes=0-524287. Maximum 512 KiB per MCP response; upstream must support HTTP Range." },
+      binary: { type: "boolean", description: "Return the API response as a binary resource even when its MIME type is text or JSON. Maximum 512 KiB per MCP response." },
       command: { type: "string", description: "Executable name for command mode, for example gh." },
       args: { type: "array", items: { type: "string" }, description: "Argument array for command mode. Do not use a shell command string." },
     },
@@ -225,6 +226,7 @@ async function callProxy(args) {
     else { body = JSON.stringify(args.body); headers["content-type"] = "application/json"; }
   }
 
+  if (args.binary !== undefined && typeof args.binary !== "boolean") return textResult("binary must be true or false.", true);
   let requestedRange = null;
   if (args.range !== undefined) {
     requestedRange = parseByteRange(args.range);
@@ -232,6 +234,7 @@ async function callProxy(args) {
     headers.range = args.range;
     headers["x-token-proxy-transfer"] = "stream";
   }
+  if (args.binary === true) headers["x-token-proxy-transfer"] = "stream";
 
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
@@ -243,7 +246,7 @@ async function callProxy(args) {
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       return textResult("HTTP " + res.status + "\nUpstream redirect URL: " + res.headers.get("location") + "\nOnly follow a provider redirect when its hostname is expected for this provider.", isError);
     }
-    if (!isTextual(contentType)) {
+    if (args.binary === true || requestedRange !== null || !isTextual(contentType)) {
       if (requestedRange && res.status !== 206) {
         await res.body?.cancel().catch(() => {});
         return textResult("HTTP " + res.status + "\nThe upstream did not honor the Range request. Chunked MCP downloads require upstream HTTP Range support.", true);
