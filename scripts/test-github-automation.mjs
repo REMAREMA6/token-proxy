@@ -96,7 +96,7 @@ const customService=(await custom.json()).service;
 const customFile=await request("/api/services/"+customService.id+"/generate",{method:"POST"});
 assert.equal(customFile.status,200);
 const customSkill=await customFile.text();
-const customKey = customSkill.match(/Service key: \\x60(px_live_[A-Za-z0-9_-]+)\\x60/)?.[1];
+const customKey = customSkill.match(/Service key: .(px_live_[A-Za-z0-9_-]+)./)?.[1];
 assert.ok(customKey);
 assert.ok(customSkill.includes("My own automation instructions."));
 assert.match(customSkill,/### Choose the access path/);
