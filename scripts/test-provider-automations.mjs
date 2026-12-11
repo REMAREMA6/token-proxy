@@ -78,6 +78,9 @@ assert.equal(sanityCdnBytes.byteLength,512*1024);
 assert.equal(sanityCdnBytes[0],0x71);
 const sanityCdnWrite=await fetch(base+"/api/forward/"+sanity.id+"/cdn.sanity.io/files/abcdefgh/testdataset/file-fixture.bin",{method:"POST",headers:{authorization:"Bearer "+sanityAccess.key,"content-type":"application/octet-stream"},body:"blocked"});
 assert.equal(sanityCdnWrite.status,405,"Sanity CDN host must remain read-only");
+const sanityCdnText=await fetch(base+"/api/forward/"+sanity.id+"/cdn.sanity.io/files/abcdefgh/testdataset/readme.txt",{headers:{authorization:"Bearer "+sanityAccess.key}});
+assert.equal(sanityCdnText.status,200,await sanityCdnText.clone().text());
+assert.equal(await sanityCdnText.text(),"asset text untouched","tokenless text CDN responses must not be altered by credential redaction");
 
 const mcpSanityApi=await mcpApi(sanity,"api.sanity.io","/v2021-06-07/projects",sanityAccess.key);
 assert.equal(mcpSanityApi.status,200);
