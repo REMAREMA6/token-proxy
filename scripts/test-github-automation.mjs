@@ -34,7 +34,9 @@ assert.match(file,/Both access paths support \*\*API requests and command reques
 assert.match(file,/### Direct HTTP request formats/);
 assert.match(file,/Large file transfer \(direct HTTP only for now\)/);
 assert.match(file,/x-token-proxy-transfer: stream/);
-assert.match(file,/MCP API responses are currently text\/JSON-oriented/);
+assert.match(file,/MCP binary responses are returned as resource content/);
+assert.match(file,/body_base64/);
+assert.match(file,/range: bytes=start-end/);
 assert.match(file,/API request:[\s\S]*Authorization Bearer header/);
 assert.match(file,/Command request:[\s\S]*separate argument array/);
 assert.match(file,/### MCP fallback request formats/);
@@ -89,7 +91,9 @@ assert.match(customSkill,/Both access paths support \*\*API requests and command
 assert.match(customSkill,/### Direct HTTP request formats/);
 assert.match(customSkill,/Large file transfer \(direct HTTP only for now\)/);
 assert.match(customSkill,/x-token-proxy-transfer: stream/);
-assert.match(customSkill,/MCP API responses are currently text\/JSON-oriented/);
+assert.match(customSkill,/MCP binary responses are returned as resource content/);
+assert.match(customSkill,/body_base64/);
+assert.match(customSkill,/range: bytes=start-end/);
 assert.match(customSkill,/API request:[\s\S]*Authorization Bearer header/);
 assert.match(customSkill,/Command request:[\s\S]*separate argument array/);
 assert.match(customSkill,/### MCP fallback request formats/);

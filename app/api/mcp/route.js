@@ -32,7 +32,7 @@ function textResult(text, isError = false) {
 
 const TOOL = {
   name: "proxy_request",
-  description: "Call an API or execute a command through a service. Use mode api with method/path, or mode command with command/args. Supply service_id, service_key and an exact allowed host. The real token is added server-side. Never repeat the service_key.",
+  description: "Call an API or execute a command through a service. Use mode api with method/path, or mode command with command/args. For binary API uploads use body_base64 (up to 512 KiB per call); binary downloads return resource content up to 512 KiB per call and can use Range when the upstream supports it. Supply service_id, service_key and an exact allowed host. The real token is added server-side. Never repeat the service_key.",
   inputSchema: {
     type: "object",
     properties: {

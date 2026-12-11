@@ -50,7 +50,9 @@ assert.match(firstFile, /Both access paths support \*\*API requests and command 
 assert.match(firstFile, /### Direct HTTP request formats/);
 assert.match(firstFile, /Large file transfer \(direct HTTP only for now\)/);
 assert.match(firstFile, /x-token-proxy-transfer: stream/);
-assert.match(firstFile, /MCP API responses are currently text\/JSON-oriented/);
+assert.match(firstFile, /MCP binary responses are returned as resource content/);
+assert.match(firstFile, /body_base64/);
+assert.match(firstFile, /range: bytes=start-end/);
 assert.ok(firstFile.includes("API request:") && firstFile.includes("Authorization Bearer header"));
 assert.ok(firstFile.includes("Command request:") && firstFile.includes("separate argument array"));
 assert.match(firstFile, /### MCP fallback request formats/);
