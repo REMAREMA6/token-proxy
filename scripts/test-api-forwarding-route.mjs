@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const base = "http://127.0.0.1:3000";
@@ -53,6 +54,8 @@ const downloaded = Buffer.from(await download.arrayBuffer());
 assert.equal(downloaded.byteLength, 1536 * 1024);
 assert.equal(downloaded[0], 0x5a);
 assert.equal(downloaded.at(-1), 0x5a);
+const expectedDownloadHash = createHash("sha256").update(Buffer.alloc(1536 * 1024, 0x5a)).digest("hex");
+assert.equal(createHash("sha256").update(downloaded).digest("hex"), expectedDownloadHash);
 
 const redacted = await fetch(base + `/api/forward/${serviceId}/example.com/stream/redact`, {
   headers: { ...auth, "x-token-proxy-transfer": "stream" },

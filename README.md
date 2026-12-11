@@ -73,7 +73,7 @@ https://<your-site>/s/<service-id>/<allowed-host>/<api-path>
 
 The agent sends the service key as a bearer credential. Token Proxy checks that the key belongs to the service, checks that the proxy is on, verifies the requested host against that service's allowlist, and then forwards the request with the real token attached.
 
-The built-in GitHub automation uses the same service route, locked to `api.github.com`. Sanity and Cloudflare use the same API-forwarding route and command-execution route, with their own fixed host configuration. API requests use Bearer-token authentication. Command requests execute the installed provider CLI with an executable name and separate argument array; they do not accept shell command strings.
+The built-in GitHub automation uses the same service route, locked to `api.github.com`. Sanity and Cloudflare use the same API-forwarding route and command-execution route, with their own fixed host configuration. API requests use Bearer-token authentication. Command requests execute the installed provider CLI with an executable name and separate argument array; they do not accept shell command strings.\n\n### Large file transfers (direct HTTP)\n\nFor a large upload or download, call the direct API forwarding endpoint with the `x-token-proxy-transfer: stream` header. The proxy streams the request body to the provider and streams the provider response back; it does not save the file to local disk or buffer the complete file in memory. The default maximum is 1 GiB per file, and the default transfer timeout is 10 minutes. Both are configurable on the server with `TRANSFER_MAX_BYTES` and `TRANSFER_TIMEOUT_MS`; the hard caps are 1 GiB and 15 minutes. Unknown-length/chunked uploads are limited while streaming. Ordinary API requests retain their existing 1 MiB request-body limit.\n\nThis streaming mode is currently available through direct HTTP. The MCP API response path is still text/JSON-oriented, so binary downloads and large-file uploads through MCP are not supported yet. The MCP transfer adapter is a remaining part of Issue #38.
 
 ## Security and storage
 
@@ -93,7 +93,7 @@ Other protections include owner-scoped management routes, host allowlisting, no 
 |---|---|
 | `DATABASE_URL` | Neon Postgres connection string |
 | `MASTER_KEY` | 32 random bytes, base64; wraps per-token and per-user AI provider encryption keys |
-| `SESSION_SECRET` | Signs the httpOnly session cookie |
+| `SESSION_SECRET` | Signs the httpOnly session cookie |\n| `TRANSFER_MAX_BYTES` | Optional large-file streaming limit; defaults to 1 GiB and cannot exceed 1 GiB |\n| `TRANSFER_TIMEOUT_MS` | Optional large-file transfer timeout; defaults to 10 minutes and cannot exceed 15 minutes |
 
 
 Set production values in the hosting provider's environment settings. Never commit or log secret values.

@@ -9,6 +9,8 @@ const BODY_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const MAX_BODY = 1024 * 1024;
 const DEFAULT_TRANSFER_MAX_BYTES = 1024 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
+const DEFAULT_TRANSFER_TIMEOUT_MS = 10 * 60 * 1000;
+const MAX_TRANSFER_TIMEOUT_MS = 15 * 60 * 1000;
 const TRANSFER_HEADER = "x-token-proxy-transfer";
 
 function transferMaxBytes() {
@@ -16,6 +18,12 @@ function transferMaxBytes() {
   return Number.isSafeInteger(configured) && configured > 0
     ? Math.min(configured, DEFAULT_TRANSFER_MAX_BYTES)
     : DEFAULT_TRANSFER_MAX_BYTES;
+}
+function transferTimeoutMs() {
+  const configured = Number(process.env.TRANSFER_TIMEOUT_MS);
+  return Number.isSafeInteger(configured) && configured > 0
+    ? Math.min(configured, MAX_TRANSFER_TIMEOUT_MS)
+    : DEFAULT_TRANSFER_TIMEOUT_MS;
 }
 function err(status, message, headers = {}) {
   return Response.json({ error: message }, { status, headers });
@@ -197,7 +205,7 @@ async function run(req, ctx) {
 
   const controller = new AbortController();
   let requestExceededLimit = false;
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), transferMode ? transferTimeoutMs() : TIMEOUT_MS);
   let upstream;
   try {
     let body;
