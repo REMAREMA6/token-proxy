@@ -230,7 +230,7 @@ for(const [url,heading] of [["/activity","Activity"],["/how",/how it works/i]]){
 test("automation creation options render and GitHub host is fixed",async({page},testInfo)=>{
  await addFixtureSession(page);await page.goto("/services/new?type=github");
  await expect(page.getByRole("heading",{name:/create a github automation/i})).toBeVisible();
- await expect(page.getByText("Built-in service")).toBeVisible();
+ await expect(page.getByText("Built-in service",{exact:true})).toBeVisible();
  await expect(page.getByText("api.github.com",{exact:true})).toBeVisible();
  await expect(page.getByLabel("Token / proxy")).toBeVisible();
  await expect(page.getByLabel("Allowed hosts")).toHaveCount(0);
@@ -243,4 +243,27 @@ test("automation creation options render and GitHub host is fixed",async({page},
  await expect(page.getByRole("heading",{name:/create a custom automation/i})).toBeVisible();
  await expect(page.getByLabel("Service name")).toBeVisible();await expect(page.getByLabel("Allowed hosts")).toBeVisible();
  await captureAndValidate(page,"custom-automation-"+testInfo.project.name);
+
+ await page.goto("/services/new?type=sanity");
+ await expect(page.getByRole("heading",{name:/create a sanity automation/i})).toBeVisible();
+ await expect(page.getByText("Built-in service",{exact:true})).toBeVisible();
+ await expect(page.getByLabel("Sanity project ID")).toBeVisible();
+ await expect(page.getByText("api.sanity.io",{exact:true})).toBeVisible();
+ await expect(page.getByLabel("Allowed hosts")).toHaveCount(0);
+ await expect(page.getByLabel("Service name")).toHaveCount(0);
+ await page.getByLabel("Sanity project ID").fill("abcdefgh");
+ await expect(page.getByRole("button",{name:"Create service"})).toBeEnabled();
+ await captureAndValidate(page,"sanity-automation-"+testInfo.project.name);
+
+ await page.goto("/services/new?type=cloudflare");
+ await expect(page.getByRole("heading",{name:/create a cloudflare automation/i})).toBeVisible();
+ await expect(page.getByText("Built-in service",{exact:true})).toBeVisible();
+ await expect(page.getByText("api.cloudflare.com",{exact:true})).toBeVisible();
+ await expect(page.getByLabel("Allowed hosts")).toHaveCount(0);
+ await expect(page.getByLabel("Service name")).toHaveCount(0);
+ await captureAndValidate(page,"cloudflare-automation-"+testInfo.project.name);
+
+ await page.goto("/services");
+ await expect(page.getByRole("link",{name:/sanity automation/i}).first()).toBeVisible();
+ await expect(page.getByRole("link",{name:/cloudflare automation/i}).first()).toBeVisible();
 });

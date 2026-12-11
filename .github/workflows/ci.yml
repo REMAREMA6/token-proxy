@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, work/services-data-model, work/service-request-route, work/direct-services, work/github-automation-service, work/ai-helper, work/per-user-ai-provider-support]
+    branches: [main, work/services-data-model, work/service-request-route, work/direct-services, work/github-automation-service, work/ai-helper, work/per-user-ai-provider-support, work/sanity-cloudflare-automation]
   pull_request:
     branches: [main]
 permissions:
@@ -86,6 +86,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y postgresql-client gh
       - name: Install application dependencies
         run: npm ci
+      - name: Install Sanity and Cloudflare CLIs for command acceptance tests
+        run: npm install --global @sanity/cli@latest wrangler@latest
       - name: Build application for the legacy route test
         run: npm run build
       - name: Run migration preservation and rerun tests
@@ -131,6 +133,12 @@ jobs:
           fi
           if ! node scripts/test-github-automation.mjs; then
             echo "GitHub automation acceptance test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            cat /tmp/token-proxy-mock-github.log
+            exit 1
+          fi
+          if ! node scripts/test-provider-automations.mjs; then
+            echo "Sanity/Cloudflare automation acceptance test failed; server log follows:"
             cat /tmp/token-proxy-next.log
             cat /tmp/token-proxy-mock-github.log
             exit 1

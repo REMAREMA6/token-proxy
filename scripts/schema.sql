@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS services (
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   type TEXT NOT NULL CHECK (type IN ('direct', 'automation')),
-  automation_template TEXT NOT NULL DEFAULT 'custom' CHECK (automation_template IN ('custom', 'github')),
+  automation_template TEXT NOT NULL DEFAULT 'custom' CHECK (automation_template IN ('custom', 'github', 'sanity', 'cloudflare')),
   proxy_id UUID NOT NULL REFERENCES proxies(id) ON DELETE CASCADE,
   user_instructions TEXT,
   extra_info TEXT,
@@ -83,10 +83,8 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Fresh databases already include the services schema and its backfill state.
--- Recording this prevents the legacy migration from backfilling them again.
 INSERT INTO schema_migrations (version)
-VALUES ('001_services'), ('003_user_ai_providers'), ('004_helper_chats')
+VALUES ('001_services'), ('003_user_ai_providers'), ('004_helper_chats'), ('005_provider_automation_templates')
 ON CONFLICT (version) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS request_logs (

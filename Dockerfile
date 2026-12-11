@@ -22,7 +22,6 @@ FROM node:22-bookworm-slim AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# Build-time only. These are dummy values; the runner stage does not inherit them.
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV DATABASE_URL=postgresql://ci:ci@localhost:5432/ci
 ENV MASTER_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
@@ -39,7 +38,8 @@ ENV HOSTNAME=0.0.0.0
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openssh-client ca-certificates postgresql-client \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && npm install --global @sanity/cli@latest wrangler@latest
 
 COPY --from=gh /usr/local/bin/gh /usr/local/bin/gh
 COPY --from=builder /app/.next/standalone ./
@@ -48,6 +48,7 @@ COPY --from=builder /app/scripts/migrations/001_services.sql ./scripts/migration
 COPY --from=builder /app/scripts/migrations/002_automation_template.sql ./scripts/migrations/002_automation_template.sql
 COPY --from=builder /app/scripts/migrations/003_user_ai_providers.sql ./scripts/migrations/003_user_ai_providers.sql
 COPY --from=builder /app/scripts/migrations/004_helper_chats.sql ./scripts/migrations/004_helper_chats.sql
+COPY --from=builder /app/scripts/migrations/005_provider_automation_templates.sql ./scripts/migrations/005_provider_automation_templates.sql
 
 EXPOSE 10000
-CMD ["sh", "-c", "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/001_services.sql && psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/002_automation_template.sql && psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/003_user_ai_providers.sql && psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/004_helper_chats.sql && exec node server.js"]
+CMD ["sh", "-c", "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/001_services.sql && psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/002_automation_template.sql && psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/003_user_ai_providers.sql && psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/004_helper_chats.sql && psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /app/scripts/migrations/005_provider_automation_templates.sql && exec node server.js"]
