@@ -25,12 +25,12 @@ export async function PATCH(req,ctx) {
   if((body.user_instructions!=null&&typeof body.user_instructions!=="string")||(body.extra_info!=null&&typeof body.extra_info!=="string"))return Response.json({error:"Invalid field type."},{status:400});
   const [existing]=await sql`SELECT automation_template,type FROM services WHERE id=${id} AND user_id=${uid}`;
   if(!existing)return Response.json({error:"Not found"},{status:404});
-  const instructions=String(body.user_instructions||"").slice(0,12000),extra=String(body.extra_info||"").slice(0,12000);
-  if(existing.automation_template==="github")return Response.json({error:"The built-in GitHub automation is fixed and cannot be edited."},{status:400});
+  if(existing.automation_template!=="custom")return Response.json({error:"Built-in provider automation templates are fixed and cannot be edited."},{status:400});
   if(typeof body.name!=="string")return Response.json({error:"Invalid field type."},{status:400});
   const name=body.name.trim().slice(0,100),hosts=cleanHosts(body.hosts);
   if(!name||/[\r\n]/.test(name))return Response.json({error:"Enter a single-line service name."},{status:400});
   if(!hosts)return Response.json({error:"Add between 1 and 20 valid hostnames."},{status:400});
+  const instructions=String(body.user_instructions||"").slice(0,12000),extra=String(body.extra_info||"").slice(0,12000);
   const [updated]=await sql`UPDATE services SET name=${name},user_instructions=${instructions},extra_info=${extra} WHERE id=${id} AND user_id=${uid} RETURNING id,name`;
   if(!updated)return Response.json({error:"Not found"},{status:404});
   await sql`DELETE FROM service_hosts WHERE service_id=${id} AND host<>ALL(${hosts}::text[])`;
