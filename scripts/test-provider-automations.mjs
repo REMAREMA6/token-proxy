@@ -49,7 +49,7 @@ assert.deepEqual(sanity.hosts,["api.sanity.io"],"Sanity service creation must no
 const sanityAccess=await generate(sanity);
 assert.match(sanityAccess.skill,/SANITY_AUTH_TOKEN/);
 assert.match(sanityAccess.skill,/api\.sanity\.io/);
-assert.match(sanityAccess.skill,/<project-id>\\.api\\.sanity\\.io/);
+assert.match(sanityAccess.skill,/<project-id>\.api\.sanity\.io/);
 assert.match(sanityAccess.skill,/mode: "command"/);
 assert.match(sanityAccess.skill,/sanity api/);
 assert.match(sanityAccess.skill,/proxy_request/);
