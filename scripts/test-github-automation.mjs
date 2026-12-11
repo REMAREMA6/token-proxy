@@ -65,6 +65,30 @@ assert.equal(mcpPayload.result.isError,false);
 const mcpCommandResult=JSON.parse(mcpPayload.result.content[0].text);
 assert.equal(mcpCommandResult.exit_code,0);
 assert.match(mcpCommandResult.stdout,/gh version/i);
+
+const releaseAssetBytes = Buffer.alloc(256 * 1024, 0x52);
+const directReleaseUpload = await fetch(base + "/api/forward/" + service.id + "/uploads.github.com/repos/example/fixture-repo/releases/7/assets?name=fixture.bin", {
+  method: "POST",
+  headers: { authorization: "Bearer " + key, "content-type": "application/octet-stream", "x-token-proxy-transfer": "stream" },
+  body: releaseAssetBytes,
+});
+assert.equal(directReleaseUpload.status, 201, await directReleaseUpload.clone().text());
+const directReleaseResult = await directReleaseUpload.json();
+assert.equal(directReleaseResult.size, releaseAssetBytes.byteLength);
+
+const mcpReleaseUpload = await fetch(base + "/api/mcp", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "proxy_request", arguments: {
+    mode: "api", service_id: service.id, service_key: key, host: "uploads.github.com",
+    method: "POST", path: "/repos/example/fixture-repo/releases/7/assets?name=fixture.bin",
+    body_base64: Buffer.alloc(64 * 1024, 0x53).toString("base64"), content_type: "application/octet-stream",
+  } } }),
+});
+assert.equal(mcpReleaseUpload.status, 200, await mcpReleaseUpload.clone().text());
+const mcpReleasePayload = await mcpReleaseUpload.json();
+assert.equal(mcpReleasePayload.result.isError, false, JSON.stringify(mcpReleasePayload));
+assert.match(mcpReleasePayload.result.content[0].text, /size.*65536/);
 const denied=await command("example.com","gh",["--version"]);
 assert.equal(denied.status,403);
 const second=await request("/api/services/"+service.id+"/generate",{method:"POST"});
