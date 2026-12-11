@@ -45,13 +45,17 @@ async function run(req, ctx) {
   for (const row of keys) if (safeEqualHex(provided, row.kh)) { matchedKeyId = row.id; break; }
   if (!matchedKeyId) return err(401, "Invalid or revoked service key");
 
-  const [service] = await sql`SELECT s.id AS service_id, s.proxy_id, p.is_active
+  const [service] = await sql`SELECT s.id AS service_id, s.proxy_id, s.automation_template, p.is_active
     FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = ${serviceId}`;
   if (!service) return err(404, "Service not found");
   const [allowed] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
-  // Reject disallowed hosts before reading the body or making any upstream request.
-  if (!allowed) return err(403, "Host is not allowed for this service");
+  const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\.api\.sanity\.io$/.test(host);
+  // Account-level Sanity tokens may access any project the token permits.
+  // This narrow hostname rule applies only to the built-in Sanity service.
+  if (!allowed && !sanityProjectHost) return err(403, "Host is not allowed for this service");
+  const allowedHost = allowed?.host || host;
+
   if (!service.is_active) return err(403, "This proxy is switched off by its owner.");
 
   let body;
@@ -83,7 +87,7 @@ async function run(req, ctx) {
     return err(400, "Invalid API path");
   }
   const path = "/" + segments.map((part) => encodeURIComponent(part)).join("/");
-  const origin = process.env.TEST_UPSTREAM_ORIGIN || `https://${allowed.host}`;
+  const origin = process.env.TEST_UPSTREAM_ORIGIN || `https://${allowedHost}`;
   let target;
   try {
     const base = new URL(origin);
