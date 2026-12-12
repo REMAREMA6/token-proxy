@@ -41,7 +41,7 @@ assert.ok(file.includes("/actions/artifacts/ARTIFACT_ID/zip"));
 assert.match(file,/strips the GitHub Authorization header/);
 
 assert.match(file,/x-token-proxy-transfer: stream/);
-assert.match(file,/MCP binary responses are returned as resource content/);
+assert.match(file,/MCP binary downloads use a temporary, single-use link that expires after 10 minutes/);
 assert.match(file,/body_base64/);
 assert.match(file,/range: bytes=start-end/);
 assert.match(file,/API request:[\s\S]*Authorization Bearer header/);
@@ -164,10 +164,15 @@ const mcpReleaseDownload = await fetch(base + "/api/mcp", {
 assert.equal(mcpReleaseDownload.status, 200, await mcpReleaseDownload.clone().text());
 const mcpReleaseDownloadPayload = await mcpReleaseDownload.json();
 assert.equal(mcpReleaseDownloadPayload.result.isError, false, JSON.stringify(mcpReleaseDownloadPayload));
-assert.equal(mcpReleaseDownloadPayload.result.content[1].type, "resource");
-const mcpReleaseBytes = Buffer.from(mcpReleaseDownloadPayload.result.content[1].resource.blob, "base64");
+const mcpReleaseDownloadUrl = mcpReleaseDownloadPayload.result.content[0].text.match(/https?:\/\/[^\s]+/)?.[0];
+assert.ok(mcpReleaseDownloadUrl, JSON.stringify(mcpReleaseDownloadPayload));
+assert.match(mcpReleaseDownloadPayload.result.content[0].text,/bytes 0-524287\//);
+const mcpReleaseFile = await fetch(mcpReleaseDownloadUrl);
+assert.equal(mcpReleaseFile.status, 200);
+const mcpReleaseBytes = Buffer.from(await mcpReleaseFile.arrayBuffer());
 assert.equal(mcpReleaseBytes.byteLength, 512 * 1024);
 assert.equal(mcpReleaseBytes[0], 0x6b);
+assert.equal((await fetch(mcpReleaseDownloadUrl)).status, 404, "MCP release download link must be single-use");
 
 const repositoryArchive = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/zipball/main", {
   headers: { authorization: "Bearer " + key, "x-token-proxy-transfer": "stream" },
@@ -241,7 +246,7 @@ assert.match(customSkill,/Both access paths support \*\*API requests and command
 assert.match(customSkill,/### Direct HTTP request formats/);
 assert.match(customSkill,/Large file transfer:/);
 assert.match(customSkill,/x-token-proxy-transfer: stream/);
-assert.match(customSkill,/MCP binary responses are returned as resource content/);
+assert.match(customSkill,/MCP binary downloads use a temporary, single-use link that expires after 10 minutes/);
 assert.match(customSkill,/body_base64/);
 assert.match(customSkill,/range: bytes=start-end/);
 

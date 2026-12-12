@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
-import {readFileSync} from "node:fs";
+import {readFileSync,writeFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 
 const base="http://127.0.0.1:3000";
@@ -34,14 +34,14 @@ async function generate(service) {
 async function api(service,host,path,key) {
   return fetch(base+"/api/forward/"+service.id+"/"+host+path,{headers:{authorization:"Bearer "+key}});
 }
-async function command(service,host,executable,args,key) {
-  return fetch(base+"/s/"+service.id+"/"+host,{method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json"},body:JSON.stringify({command:executable,args})});
+async function command(service,host,executable,args,key,returnFiles=false) {
+  return fetch(base+"/s/"+service.id+"/"+host,{method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json"},body:JSON.stringify({command:executable,args,...(returnFiles?{return_files:true}:{})})});
 }
-async function mcpCommand(service,host,executable,args,key) {
-  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"command",service_id:service.id,service_key:key,host,command:executable,args}}})});
+async function mcpCommand(service,host,executable,args,key,returnFiles=false) {
+  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"command",service_id:service.id,service_key:key,host,command:executable,args,...(returnFiles?{return_files:true}:{})}}})});
 }
-async function mcpApi(service,host,path,key) {
-  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"api",service_id:service.id,service_key:key,host,method:"GET",path}}})});
+async function mcpApi(service,host,path,key,binary=false) {
+  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"api",service_id:service.id,service_key:key,host,method:"GET",path,...(binary?{binary:true}:{})}}})});
 }
 
 const sanity=await createService("sanity");
@@ -181,8 +181,59 @@ assert.equal(reverseTransferResult.bytes_transferred, 512 * 1024);
 // GitHub as source and destination on /api/transfers.
 const github=await createService("github");
 const githubAccess=await generate(github);
+// Large binary API downloads through MCP return a short-lived, single-use proxy link.
+const mcpLargeBinary=await mcpApi(github,"api.github.com","/repos/example/fixture-repo/releases/assets/7",githubAccess.key,true);
+assert.equal(mcpLargeBinary.status,200);
+const mcpLargeBinaryJson=await mcpLargeBinary.json();
+assert.equal(mcpLargeBinaryJson.result.isError,false,JSON.stringify(mcpLargeBinaryJson));
+const mcpLargeBinaryText=mcpLargeBinaryJson.result.content[0].text;
+const mcpLargeBinaryUrl=mcpLargeBinaryText.match(/https?:\/\/[^\s]+/)?.[0];
+assert.ok(mcpLargeBinaryUrl,"large MCP binary response must include a download link");
+assert.match(mcpLargeBinaryText,/bytes/);
+const mcpLargeBinaryDownload=await fetch(mcpLargeBinaryUrl);
+assert.equal(mcpLargeBinaryDownload.status,200);
+const mcpLargeBinaryBytes=Buffer.from(await mcpLargeBinaryDownload.arrayBuffer());
+assert.equal(mcpLargeBinaryBytes.byteLength,2*1024*1024);
+assert.equal((await fetch(mcpLargeBinaryUrl)).status,404,"binary download link must be single-use");
+
 const gh=(path,host="api.github.com")=>({service_id:github.id,service_key:githubAccess.key,host,path});
 const transfer=(source,destination)=>fetch(base+"/api/transfers",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({source,destination})});
+
+const sanityEndpoint={service_id:sanity.id,service_key:sanityAccess.key,host:"abcdefgh.api.sanity.io",path:"/v2024-06-24/assets/files/testdataset?filename=transfer-matrix.bin",method:"POST"};
+const cloudflareEndpoint={service_id:cloudflare.id,service_key:cloudflareAccess.key,host:"api.cloudflare.com",path:cloudflareR2Path,method:"PUT"};
+const githubEndpoint={service_id:github.id,service_key:githubAccess.key,host:"uploads.github.com",path:"/repos/example/fixture-repo/releases/7/assets?name=fixture.bin",method:"POST"};
+const githubSource=gh("/repos/example/fixture-repo/releases/assets/7");
+const sanitySource={service_id:sanity.id,service_key:sanityAccess.key,host:"cdn.sanity.io",path:"/files/abcdefgh/testdataset/file-fixture.bin"};
+const cloudflareSource={service_id:cloudflare.id,service_key:cloudflareAccess.key,host:"api.cloudflare.com",path:cloudflareR2Path};
+const transferMatrix=[
+  ["GitHub -> Sanity",githubSource,sanityEndpoint,2*1024*1024],
+  ["Sanity -> GitHub",sanitySource,githubEndpoint,512*1024],
+  ["GitHub -> Cloudflare R2",githubSource,cloudflareEndpoint,2*1024*1024],
+  ["Cloudflare R2 -> GitHub",cloudflareSource,githubEndpoint,512*1024],
+  ["Sanity -> Cloudflare R2",sanitySource,cloudflareEndpoint,512*1024],
+  ["Cloudflare R2 -> Sanity",cloudflareSource,sanityEndpoint,512*1024],
+];
+async function mcpTransfer(source,destination,id){
+  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
+    jsonrpc:"2.0",id,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"transfer",source,destination}},
+  })});
+}
+for(const [index,[label,source,destination,expectedBytes]] of transferMatrix.entries()){
+  const direct=await transfer(source,destination);
+  assert.equal(direct.status,200,label+" direct HTTP: "+await direct.clone().text());
+  const directResult=await direct.json();
+  assert.equal(directResult.ok,true,label+" direct HTTP completion");
+  assert.equal(directResult.bytes_transferred,expectedBytes,label+" direct HTTP byte count");
+  assert.match(directResult.sha256,/^[a-f0-9]{64}$/,label+" direct HTTP SHA-256");
+  const viaMcp=await mcpTransfer(source,destination,60+index);
+  assert.equal(viaMcp.status,200,label+" MCP: "+await viaMcp.clone().text());
+  const mcpResult=await viaMcp.json();
+  assert.equal(mcpResult.result.isError,false,label+" MCP completion: "+JSON.stringify(mcpResult));
+  assert.match(mcpResult.result.content[0].text,/Transfer completed/);
+  assert.match(mcpResult.result.content[0].text,/bytes_transferred/);
+  assert.doesNotMatch(JSON.stringify(mcpResult),/base64|file-fixture/,"MCP must return metadata, not file bytes");
+}
+console.log("PASS: all six provider-to-provider directions work through direct HTTP and MCP proxy_request transfer mode.");
 for(const [path,size] of [["/repos/example/fixture-repo/releases/assets/7",2*1024*1024],["/repos/example/fixture-repo/contents/large.bin",128*1024],["/repos/example/fixture-repo/zipball/main",256*1024]]){
   const response=await transfer(gh(path),transferBody.destination);
   assert.equal(response.status,200,path+" "+await response.clone().text());
@@ -225,6 +276,34 @@ assert.equal(mcpSanity.status,200);
 const mcpSanityResult=await mcpSanity.json();
 assert.equal(mcpSanityResult.result.isError,false,JSON.stringify(mcpSanityResult));
 assert.equal(JSON.parse(mcpSanityResult.result.content[0].text).exit_code,0);
+
+// Command file returns include the complete workspace and scrub the provider token.
+const directCommandFiles=await command(sanity,"api.sanity.io","node",["-e","require('fs').mkdirSync('.git',{recursive:true});require('fs').writeFileSync('.git/config','url=https://'+process.env.TOKEN+'@github.com/example/repo.git\\n');require('fs').writeFileSync('artifact.txt','returned-file-ok')"],sanityAccess.key,true);
+assert.equal(directCommandFiles.status,200,await directCommandFiles.clone().text());
+assert.match(directCommandFiles.headers.get("content-type")||"",/application\/gzip/);
+const directArchive=Buffer.from(await directCommandFiles.arrayBuffer());
+assert.ok(directArchive.byteLength>0);
+const archivePath="/tmp/token-proxy-command-files.tar.gz";
+writeFileSync(archivePath,directArchive);
+const archiveList=execFileSync("tar",["-tzf",archivePath],{encoding:"utf8"});
+assert.match(archiveList,/artifact\.txt/);
+const archivedGitConfig=execFileSync("tar",["-xOzf",archivePath,"./.git/config"],{encoding:"utf8"});
+assert.equal(archivedGitConfig.includes(fixture.token),false,"returned .git/config must not contain the provider token");
+assert.match(archivedGitConfig,/\[REDACTED\]/);
+
+const mcpCommandFiles=await mcpCommand(sanity,"api.sanity.io","node",["-e","require('fs').writeFileSync('mcp-artifact.txt','mcp-file-ok')"],sanityAccess.key,true);
+assert.equal(mcpCommandFiles.status,200);
+const mcpCommandFilesJson=await mcpCommandFiles.json();
+assert.equal(mcpCommandFilesJson.result.isError,false,JSON.stringify(mcpCommandFilesJson));
+const mcpCommandFilesText=mcpCommandFilesJson.result.content[0].text;
+const mcpDownloadUrl=mcpCommandFilesText.match(/https?:\/\/[^\s]+/)?.[0];
+assert.ok(mcpDownloadUrl,"MCP command response must return a download link");
+const mcpArchiveResponse=await fetch(mcpDownloadUrl);
+assert.equal(mcpArchiveResponse.status,200);
+const mcpArchiveBytes=Buffer.from(await mcpArchiveResponse.arrayBuffer());
+assert.ok(mcpArchiveBytes.byteLength>0);
+const mcpDownloadAgain=await fetch(mcpDownloadUrl);
+assert.equal(mcpDownloadAgain.status,404,"MCP download links must be single-use");
 
 const mcpCloudflare=await mcpCommand(cloudflare,"api.cloudflare.com","wrangler",["--version"],cloudflareAccess.key);
 assert.equal(mcpCloudflare.status,200);

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { storeMcpDownload } from "@/lib/mcp-downloads";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 600;
 
 // A small MCP server (Streamable HTTP, stateless, JSON replies only).
 // The caller authenticates as a service. The service route enforces its host allowlist
@@ -13,7 +15,7 @@ const SERVER_INFO = { name: "token-proxy-mcp", version: "3.0.0" };
 const SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
 const BODY_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
-const TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = 10 * 60_000;
 const MAX_OUT = 60_000; // characters returned to the AI
 const MAX_MCP_BINARY_BYTES = 512 * 1024;
 const MAX_MCP_REQUEST_BYTES = 1024 * 1024;
@@ -32,7 +34,7 @@ function textResult(text, isError = false) {
 
 const TOOL = {
   name: "proxy_request",
-  description: "Call an API, execute a command, or coordinate a provider-to-provider streaming transfer. Transfer mode requires source and destination service credentials; the proxy streams bytes between providers without returning the file to the agent. Credentials are never returned.",
+  description: "Call an API, execute a command that can return a workspace archive, or coordinate a provider-to-provider streaming transfer. Large binary downloads and command archives are returned as short-lived single-use download links. Credentials are never returned.",
   inputSchema: {
     type: "object",
     properties: {
@@ -54,10 +56,11 @@ const TOOL = {
       body_base64: { type: "string", description: "Optional binary upload body, base64 encoded. Maximum 512 KiB per MCP call; use provider multipart/chunk APIs for larger uploads." },
       content_type: { type: "string", description: "Content-Type for body_base64 uploads; defaults to application/octet-stream." },
       content_range: { type: "string", description: "Optional Content-Range for an upstream multipart/chunk upload, e.g. bytes 0-65535/1000000." },
-      range: { type: "string", description: "Optional explicit byte range for binary downloads, e.g. bytes=0-524287. Maximum 512 KiB per MCP response; upstream must support HTTP Range." },
-      binary: { type: "boolean", description: "Return the API response as a binary resource even when its MIME type is text or JSON. Maximum 512 KiB per MCP response." },
+      range: { type: "string", description: "Optional explicit byte range for binary downloads, e.g. bytes=0-524287. Maximum 512 KiB per range; upstream must support HTTP Range." },
+      binary: { type: "boolean", description: "Treat the API response as a file even when its MIME type is text or JSON; the proxy returns a short-lived single-use download link." },
       command: { type: "string", description: "Executable name for command mode, for example gh." },
       args: { type: "array", items: { type: "string" }, description: "Argument array for command mode. Do not use a shell command string." },
+      return_files: { type: "boolean", description: "For command mode, return the command working directory (including .git) as a tar.gz archive. The archive is scrubbed for the proxy token and limited to 512 MiB." },
     },
     required: [],
     additionalProperties: false,
@@ -118,24 +121,6 @@ function validContentRange(value, byteLength) {
   return Number.isSafeInteger(start) && Number.isSafeInteger(end) && end >= start && end - start + 1 === byteLength;
 }
 
-async function readBoundedBinary(response) {
-  if (!response.body) return Buffer.alloc(0);
-  const reader = response.body.getReader();
-  const chunks = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_MCP_BINARY_BYTES) {
-      await reader.cancel("MCP binary response limit exceeded").catch(() => {});
-      return null;
-    }
-    chunks.push(Buffer.from(value));
-  }
-  return Buffer.concat(chunks, total);
-}
-
 async function readBoundedRequest(req) {
   if (!req.body) return "";
   const reader = req.body.getReader();
@@ -169,7 +154,7 @@ function isTextual(contentType) {
   );
 }
 
-async function callProxy(args) {
+async function callProxy(args, publicBase) {
   const { service_id: serviceId, service_key: serviceKey, host } = args || {};
   const mode = args?.mode || "api";
   if (mode === "transfer") {
@@ -201,11 +186,24 @@ async function callProxy(args) {
       const res = await fetch(`${ownBase()}/s/${encodeURIComponent(serviceId)}/${encodeURIComponent(host)}`, {
         method: "POST",
         headers: { authorization: `Bearer ${serviceKey}`, "content-type": "application/json", "user-agent": "token-proxy-mcp" },
-        body: JSON.stringify({ command: args.command, args: args.args }),
+        body: JSON.stringify({ command: args.command, args: args.args, ...(args.return_files === true ? { return_files: true } : {}) }),
         redirect: "manual", signal: ac.signal,
       });
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "");
+        return textResult(`HTTP ${res.status}\n${detail.slice(0, MAX_OUT)}`, true);
+      }
+      if ((res.headers.get("content-type") || "").includes("application/gzip")) {
+        try {
+          const { id: downloadId, bytes } = await storeMcpDownload(res.body);
+          const link = new URL("/api/mcp/download/" + downloadId, publicBase).toString();
+          return textResult("Command completed. Archive: " + bytes + " bytes. Download link (expires in 10 minutes and works once): " + link);
+        } catch (error) {
+          await res.body?.cancel().catch(() => {});
+          return textResult(error instanceof RangeError ? error.message : "Could not stage the command archive for download.", true);
+        }
+      }
       const result = await res.json().catch(() => null);
-      if (!res.ok) return textResult(`HTTP ${res.status}\n${JSON.stringify(result || {})}`, true);
       return textResult(JSON.stringify(result));
     } catch (e) {
       return textResult(e?.name === "AbortError" ? "The command request took too long." : "The command request failed.", true);
@@ -273,25 +271,21 @@ async function callProxy(args) {
     if (args.binary === true || requestedRange !== null || !isTextual(contentType)) {
       if (requestedRange && res.status !== 206) {
         await res.body?.cancel().catch(() => {});
-        return textResult("HTTP " + res.status + "\nThe upstream did not honor the Range request. Chunked MCP downloads require upstream HTTP Range support.", true);
+        return textResult("HTTP " + res.status + "\\nThe upstream did not honor the Range request. Chunked MCP downloads require upstream HTTP Range support.", true);
       }
-      const contentLength = Number(res.headers.get("content-length"));
-      if (Number.isSafeInteger(contentLength) && contentLength > MAX_MCP_BINARY_BYTES) {
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "");
+        return textResult("HTTP " + res.status + "\\n" + detail.slice(0, MAX_OUT), true);
+      }
+      try {
+        const { id: downloadId, bytes } = await storeMcpDownload(res.body);
+        const link = new URL("/api/mcp/download/" + downloadId, publicBase).toString();
+        const contentRange = res.headers.get("content-range");
+        return textResult("HTTP " + res.status + "\\nFile ready: " + bytes + " bytes; " + (contentType || "application/octet-stream") + (contentRange ? "; " + contentRange : "") + ". Download link (expires in 10 minutes and works once): " + link);
+      } catch (error) {
         await res.body?.cancel().catch(() => {});
-        return textResult("HTTP " + res.status + "\nBinary response is " + contentLength + " bytes. MCP returns at most 512 KiB per call; request an explicit Range of at most 512 KiB if the provider supports it.", true);
+        return textResult(error instanceof RangeError ? error.message : "Could not stage the file for download.", true);
       }
-      const bytes = await readBoundedBinary(res);
-      if (bytes === null) {
-        return textResult("HTTP " + res.status + "\nBinary response exceeds the 512 KiB MCP response limit. Request explicit byte ranges if the provider supports them, or use direct HTTP streaming.", true);
-      }
-      const contentRange = res.headers.get("content-range");
-      return {
-        content: [
-          { type: "text", text: "HTTP " + res.status + "\nBinary resource: " + bytes.byteLength + " bytes; " + (contentType || "application/octet-stream") + (contentRange ? "; " + contentRange : "") + "." },
-          { type: "resource", resource: { uri: "token-proxy://binary/" + serviceId, mimeType: contentType || "application/octet-stream", blob: bytes.toString("base64") } },
-        ],
-        isError,
-      };
     }
     let text = await res.text();
     text = text.split(serviceKey).join("[REDACTED]");
@@ -302,7 +296,7 @@ async function callProxy(args) {
     return textResult(e?.name === "AbortError" ? "The proxy took too long to answer." : "The proxy request failed.", true);
   } finally { clearTimeout(timer); }
 }
-async function handleMessage(msg) {
+async function handleMessage(msg, publicBase) {
   if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
     return rpcError(msg?.id, -32600, "Invalid request");
   }
@@ -323,7 +317,7 @@ async function handleMessage(msg) {
       if (params?.name !== "proxy_request") {
         return rpcError(id, -32602, `Unknown tool: ${params?.name}`);
       }
-      return rpcResult(id, await callProxy(params.arguments || {}));
+      return rpcResult(id, await callProxy(params.arguments || {}, publicBase));
     default:
       if (isNotification || method.startsWith("notifications/")) return null;
       return rpcError(id, -32601, `Method not found: ${method}`);
@@ -345,11 +339,12 @@ export async function POST(req) {
   }
 
   try {
+    const publicBase = new URL(req.url).origin;
     if (Array.isArray(payload)) {
-      const out = (await Promise.all(payload.map(handleMessage))).filter(Boolean);
+      const out = (await Promise.all(payload.map((message) => handleMessage(message, publicBase)))).filter(Boolean);
       return out.length ? NextResponse.json(out) : new Response(null, { status: 202 });
     }
-    const out = await handleMessage(payload);
+    const out = await handleMessage(payload, publicBase);
     return out ? NextResponse.json(out) : new Response(null, { status: 202 });
   } catch (e) {
     console.error("mcp error:", e?.message || e);

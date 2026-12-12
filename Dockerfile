@@ -37,7 +37,7 @@ ENV PORT=10000
 ENV HOSTNAME=0.0.0.0
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssh-client ca-certificates postgresql-client \
+ && apt-get install -y --no-install-recommends git tar openssh-client ca-certificates postgresql-client \
  && rm -rf /var/lib/apt/lists/* \
  && npm install --global @sanity/cli@latest wrangler@latest
 
