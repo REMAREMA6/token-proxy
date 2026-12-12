@@ -91,7 +91,7 @@ const mcpDownloadResponse = await fetch(base + "/api/mcp", {
 assert.equal(mcpDownloadResponse.status, 200, await mcpDownloadResponse.clone().text());
 const mcpDownloadPayload = await mcpDownloadResponse.json();
 assert.equal(mcpDownloadPayload.result.isError, false, JSON.stringify(mcpDownloadPayload));
-const mcpDownloadUrl = mcpDownloadPayload.result.content[0].text.match(/https?:\\/\\/[^\\s]+/)?.[0];
+const mcpDownloadUrl = mcpDownloadPayload.result.content[0].text.match(/https?:\/\/[^\s]+/)?.[0];
 assert.ok(mcpDownloadUrl, JSON.stringify(mcpDownloadPayload));
 const mcpDownloadFileResponse = await fetch(mcpDownloadUrl);
 assert.equal(mcpDownloadFileResponse.status, 200);
@@ -116,7 +116,7 @@ for (let start = 0; start < 1536 * 1024; start += 512 * 1024) {
   const chunkPayload = await chunkResponse.json();
   assert.equal(chunkPayload.result.isError, false, JSON.stringify(chunkPayload));
   assert.match(chunkPayload.result.content[0].text, new RegExp("bytes " + start + "-" + end + "/1572864"));
-  const chunkUrl = chunkPayload.result.content[0].text.match(/https?:\\/\\/[^\\s]+/)?.[0];
+  const chunkUrl = chunkPayload.result.content[0].text.match(/https?:\/\/[^\s]+/)?.[0];
   assert.ok(chunkUrl, JSON.stringify(chunkPayload));
   const chunkFile = await fetch(chunkUrl);
   assert.equal(chunkFile.status, 200);
