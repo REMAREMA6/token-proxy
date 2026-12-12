@@ -3,6 +3,7 @@ import { storeMcpDownload } from "@/lib/mcp-downloads";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 600;
 
 // A small MCP server (Streamable HTTP, stateless, JSON replies only).
 // The caller authenticates as a service. The service route enforces its host allowlist
@@ -33,7 +34,7 @@ function textResult(text, isError = false) {
 
 const TOOL = {
   name: "proxy_request",
-  description: "Call an API, execute a command, or coordinate a provider-to-provider streaming transfer. Transfer mode requires source and destination service credentials; the proxy streams bytes between providers without returning the file to the agent. Credentials are never returned.",
+  description: "Call an API, execute a command that can return a workspace archive, or coordinate a provider-to-provider streaming transfer. Large binary downloads and command archives are returned as short-lived single-use download links. Credentials are never returned.",
   inputSchema: {
     type: "object",
     properties: {
@@ -55,8 +56,8 @@ const TOOL = {
       body_base64: { type: "string", description: "Optional binary upload body, base64 encoded. Maximum 512 KiB per MCP call; use provider multipart/chunk APIs for larger uploads." },
       content_type: { type: "string", description: "Content-Type for body_base64 uploads; defaults to application/octet-stream." },
       content_range: { type: "string", description: "Optional Content-Range for an upstream multipart/chunk upload, e.g. bytes 0-65535/1000000." },
-      range: { type: "string", description: "Optional explicit byte range for binary downloads, e.g. bytes=0-524287. Maximum 512 KiB per MCP response; upstream must support HTTP Range." },
-      binary: { type: "boolean", description: "Return the API response as a binary resource even when its MIME type is text or JSON. Maximum 512 KiB per MCP response." },
+      range: { type: "string", description: "Optional explicit byte range for binary downloads, e.g. bytes=0-524287. Maximum 512 KiB per range; upstream must support HTTP Range." },
+      binary: { type: "boolean", description: "Treat the API response as a file even when its MIME type is text or JSON; the proxy returns a short-lived single-use download link." },
       command: { type: "string", description: "Executable name for command mode, for example gh." },
       args: { type: "array", items: { type: "string" }, description: "Argument array for command mode. Do not use a shell command string." },
       return_files: { type: "boolean", description: "For command mode, return the command working directory (including .git) as a tar.gz archive. The archive is scrubbed for the proxy token and limited to 512 MiB." },
