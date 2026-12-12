@@ -1,3 +1,6 @@
+import { createReadStream } from "node:fs";
+import { unlink } from "node:fs/promises";
+import { Readable } from "node:stream";
 import { sql } from "@/lib/db";
 import { openToken } from "@/lib/crypto";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
@@ -88,6 +91,21 @@ async function run(req, ctx) {
   }
   await log(service.proxy_id, serviceId, body.command, result.exit_code === 0 ? 200 : 400);
   try { await sql`UPDATE service_keys SET last_used_at = now() WHERE id = ${matchedKeyId}`; } catch {}
+  if (result.archive_path) {
+    const archivePath = result.archive_path;
+    const stream = createReadStream(archivePath);
+    stream.once("close", () => { void unlink(archivePath).catch(() => {}); });
+    stream.once("error", () => { void unlink(archivePath).catch(() => {}); });
+    return new Response(Readable.toWeb(stream), {
+      headers: {
+        "content-type": "application/gzip",
+        "content-length": String(result.archive_bytes),
+        "content-disposition": 'attachment; filename="command-files.tar.gz"',
+        "cache-control": "no-store",
+        "x-token-proxy-exit-code": String(result.exit_code),
+      },
+    });
+  }
   return Response.json(result);
 }
 async function handle(req, ctx) {
