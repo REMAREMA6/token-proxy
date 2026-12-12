@@ -1,0 +1,146 @@
+name: PR 41 full CI validation
+on:
+  push:
+    branches: [feat/streaming-transfers-and-dual-access]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: pr41-full-ci-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  quality:
+    name: Lint, build and browser verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SESSION_SECRET: ci-only-not-a-real-secret
+      CI: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install application dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+      - name: Install Playwright test runner
+        run: npm install --no-save --package-lock=false @playwright/test@1.57.0
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests and screenshot validation
+        run: npx playwright test
+      - name: Upload browser screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: token-proxy-ui-evidence
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
+
+  migration-compatibility:
+    name: Job A migration and legacy route verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      MASTER_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SESSION_SECRET: ci-only-not-a-real-secret
+      CI: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client gh
+      - name: Install application dependencies
+        run: npm ci
+      - name: Install Sanity and Cloudflare CLIs for command acceptance tests
+        run: npm install --global @sanity/cli@latest wrangler@latest
+      - name: Build application for the legacy route test
+        run: npm run build
+      - name: Run migration preservation and rerun tests
+        run: node scripts/test-services-migration.mjs
+      - name: Start app against isolated migrated database and test legacy /p route
+        run: |
+          node scripts/mock-github-api.mjs > /tmp/token-proxy-mock-github.log 2>&1 &
+          echo $! > /tmp/token-proxy-mock-github.pid
+          for attempt in $(seq 1 20); do
+            if curl --silent --fail http://127.0.0.1:4010/user/repos >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --silent --fail http://127.0.0.1:4010/user/repos >/dev/null
+          TEST_UPSTREAM_ORIGIN=http://127.0.0.1:4010 TRANSFER_MAX_BYTES=2097152 NODE_ENV=test npx next dev --hostname 127.0.0.1 > /tmp/token-proxy-next.log 2>&1 &
+          echo $! > /tmp/token-proxy-next.pid
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:3000/login >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --silent --fail http://127.0.0.1:3000/login >/dev/null
+          if ! node scripts/test-legacy-proxy-route.mjs; then
+            echo "Legacy route test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            exit 1
+          fi
+          if ! node scripts/test-service-route.mjs; then
+            echo "Service route test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            exit 1
+          fi
+          if ! node scripts/test-api-forwarding-route.mjs; then
+            echo "API forwarding route test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            cat /tmp/token-proxy-mock-github.log
+            exit 1
+          fi
+          if ! node scripts/test-direct-services.mjs; then
+            echo "Direct service acceptance test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            exit 1
+          fi
+          if ! node scripts/test-github-automation.mjs; then
+            echo "GitHub automation acceptance test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            cat /tmp/token-proxy-mock-github.log
+            exit 1
+          fi
+          if ! node scripts/test-provider-automations.mjs; then
+            echo "Sanity/Cloudflare automation acceptance test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            cat /tmp/token-proxy-mock-github.log
+            exit 1
+          fi
+          node scripts/test-ai-provider.mjs
