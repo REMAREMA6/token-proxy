@@ -40,8 +40,8 @@ async function command(service,host,executable,args,key,returnFiles=false) {
 async function mcpCommand(service,host,executable,args,key,returnFiles=false) {
   return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"command",service_id:service.id,service_key:key,host,command:executable,args,...(returnFiles?{return_files:true}:{})}}})});
 }
-async function mcpApi(service,host,path,key) {
-  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"api",service_id:service.id,service_key:key,host,method:"GET",path}}})});
+async function mcpApi(service,host,path,key,binary=false) {
+  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"api",service_id:service.id,service_key:key,host,method:"GET",path,...(binary?{binary:true}:{})}}})});
 }
 
 const sanity=await createService("sanity");
@@ -181,6 +181,21 @@ assert.equal(reverseTransferResult.bytes_transferred, 512 * 1024);
 // GitHub as source and destination on /api/transfers.
 const github=await createService("github");
 const githubAccess=await generate(github);
+// Large binary API downloads through MCP return a short-lived, single-use proxy link.
+const mcpLargeBinary=await mcpApi(github,"api.github.com","/repos/example/fixture-repo/releases/assets/7",githubAccess.key,true);
+assert.equal(mcpLargeBinary.status,200);
+const mcpLargeBinaryJson=await mcpLargeBinary.json();
+assert.equal(mcpLargeBinaryJson.result.isError,false,JSON.stringify(mcpLargeBinaryJson));
+const mcpLargeBinaryText=mcpLargeBinaryJson.result.content[0].text;
+const mcpLargeBinaryUrl=mcpLargeBinaryText.match(/https?:\\/\\/[^\\s]+/)?.[0];
+assert.ok(mcpLargeBinaryUrl,"large MCP binary response must include a download link");
+assert.match(mcpLargeBinaryText,/bytes/);
+const mcpLargeBinaryDownload=await fetch(mcpLargeBinaryUrl);
+assert.equal(mcpLargeBinaryDownload.status,200);
+const mcpLargeBinaryBytes=Buffer.from(await mcpLargeBinaryDownload.arrayBuffer());
+assert.equal(mcpLargeBinaryBytes.byteLength,2*1024*1024);
+assert.equal((await fetch(mcpLargeBinaryUrl)).status,404,"binary download link must be single-use");
+
 const gh=(path,host="api.github.com")=>({service_id:github.id,service_key:githubAccess.key,host,path});
 const transfer=(source,destination)=>fetch(base+"/api/transfers",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({source,destination})});
 
