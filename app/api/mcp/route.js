@@ -14,7 +14,7 @@ const SERVER_INFO = { name: "token-proxy-mcp", version: "3.0.0" };
 const SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
 const BODY_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
-const TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = 10 * 60_000;
 const MAX_OUT = 60_000; // characters returned to the AI
 const MAX_MCP_BINARY_BYTES = 512 * 1024;
 const MAX_MCP_REQUEST_BYTES = 1024 * 1024;
@@ -59,6 +59,7 @@ const TOOL = {
       binary: { type: "boolean", description: "Return the API response as a binary resource even when its MIME type is text or JSON. Maximum 512 KiB per MCP response." },
       command: { type: "string", description: "Executable name for command mode, for example gh." },
       args: { type: "array", items: { type: "string" }, description: "Argument array for command mode. Do not use a shell command string." },
+      return_files: { type: "boolean", description: "For command mode, return the command working directory (including .git) as a tar.gz archive. The archive is scrubbed for the proxy token and limited to 512 MiB." },
     },
     required: [],
     additionalProperties: false,
@@ -202,7 +203,7 @@ async function callProxy(args, publicBase) {
       const res = await fetch(`${ownBase()}/s/${encodeURIComponent(serviceId)}/${encodeURIComponent(host)}`, {
         method: "POST",
         headers: { authorization: `Bearer ${serviceKey}`, "content-type": "application/json", "user-agent": "token-proxy-mcp" },
-        body: JSON.stringify({ command: args.command, args: args.args }),
+        body: JSON.stringify({ command: args.command, args: args.args, ...(args.return_files === true ? { return_files: true } : {}) }),
         redirect: "manual", signal: ac.signal,
       });
       const result = await res.json().catch(() => null);
