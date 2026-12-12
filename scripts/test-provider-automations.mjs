@@ -178,6 +178,32 @@ assert.equal(reverseTransferResult.ok, true);
 assert.equal(reverseTransferResult.bytes_transferred, 512 * 1024);
 
 
+// GitHub as source and destination on /api/transfers.
+const github=await createService("github");
+const githubAccess=await generate(github);
+const gh=(path,host="api.github.com")=>({service_id:github.id,service_key:githubAccess.key,host,path});
+const transfer=(source,destination)=>fetch(base+"/api/transfers",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({source,destination})});
+for(const [path,size] of [["/repos/example/fixture-repo/releases/assets/7",2*1024*1024],["/repos/example/fixture-repo/contents/large.bin",128*1024],["/repos/example/fixture-repo/zipball/main",256*1024]]){
+  const response=await transfer(gh(path),transferBody.destination);
+  assert.equal(response.status,200,path+" "+await response.clone().text());
+  assert.equal((await response.json()).bytes_transferred,size,path);
+}
+const assetUpload=await transfer(transferBody.source,{...gh("/repos/example/fixture-repo/releases/7/assets?name=fixture.bin","uploads.github.com"),method:"POST"});
+assert.equal(assetUpload.status,200,await assetUpload.clone().text());
+assert.equal((await assetUpload.json()).destination_status,201);
+for(const path of ["/repos/example/fixture-repo/actions/artifacts/99/zip","/repos/example/fixture-repo/releases/assets/8"]){
+  const response=await transfer(gh(path),transferBody.destination);
+  assert.equal(response.status,502,"untrusted or looping redirects must not be followed: "+path);
+  assert.match(await response.text(),/HTTP 302/);
+}
+assert.equal((await transfer(gh("/repos/example/fixture-repo/zipball/main","uploads.github.com"),transferBody.destination)).status,403);
+assert.equal((await transfer(gh("/repos/example/fixture-repo/too-large"),transferBody.destination)).status,413);
+for(const path of ["/\t/evil.example/x","/\n/evil.example/x","/\r/evil.example/x"]){
+  assert.equal((await transfer(gh(path),transferBody.destination)).status,400,"source path must not change host");
+  assert.equal((await transfer(transferBody.source,{...transferBody.destination,path})).status,400,"destination path must not change host");
+}
+assert.equal((await request("/api/services/"+github.id,{method:"DELETE"})).status,200);
+
 const mcpCloudflareApi=await mcpApi(cloudflare,"api.cloudflare.com","/client/v4/user/tokens/verify",cloudflareAccess.key);
 assert.equal(mcpCloudflareApi.status,200);
 const mcpCloudflareApiResult=await mcpCloudflareApi.json();

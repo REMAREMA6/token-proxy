@@ -30,7 +30,8 @@ function validHost(host) {
       part.length > 0 && part.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(part));
 }
 function validPath(path) {
-  if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") ||
+  // URL parsing silently drops tabs and newlines, which can turn a path into another host.
+  if (typeof path !== "string" || /[\u0000-\u0020\u007f]/.test(path) || !path.startsWith("/") || path.startsWith("//") ||
       path.length > 4096 || path.includes("#") || path.includes("\\")) return false;
   try {
     const decoded = decodeURIComponent(path);
@@ -93,7 +94,10 @@ async function authorize(serviceId, key, host, role) {
 }
 function upstreamUrl(host, path) {
   const testOrigin = process.env.TEST_UPSTREAM_ORIGIN;
-  return new URL(path, testOrigin || `https://${host}`);
+  const base = new URL(testOrigin || `https://${host}`);
+  const url = new URL(path, base);
+  if (url.origin !== base.origin) throw new Error("Transfer path changed the target host");
+  return url;
 }
 function approvedGithubDownload(url) {
   const testOrigin = process.env.TEST_UPSTREAM_ORIGIN;
@@ -111,12 +115,16 @@ function hashAndLimit(source, maxBytes, controller, onLimit = () => {}) {
   const hash = createHash("sha256");
   let bytes = 0;
   let ended = false;
+  let settle, fail;
+  const completion = new Promise((resolve, reject) => { settle = resolve; fail = reject; });
+  completion.catch(() => {});
   const stream = new ReadableStream({
     async pull(target) {
       try {
         const part = await reader.read();
         if (part.done) {
           ended = true;
+          settle();
           target.close();
           return;
         }
@@ -125,18 +133,20 @@ function hashAndLimit(source, maxBytes, controller, onLimit = () => {}) {
           onLimit();
           await reader.cancel("Transfer size limit exceeded").catch(() => {});
           controller.abort();
-          target.error(new RangeError("Transfer size limit exceeded"));
+          const limitError = new RangeError("Transfer size limit exceeded");
+          fail(limitError);
+          target.error(limitError);
           return;
         }
         hash.update(part.value);
         target.enqueue(part.value);
-      } catch (e) { target.error(e); }
+      } catch (e) { fail(e); target.error(e); }
     },
     async cancel(reason) {
-      try { await reader.cancel(reason); } finally { ended = true; }
+      try { await reader.cancel(reason); } finally { ended = true; fail(new Error("Transfer stream cancelled")); }
     },
   });
-  return { stream, result: () => ({ bytes, sha256: ended ? hash.digest("hex") : null }) };
+  return { stream, completion, result: () => ({ bytes, sha256: ended ? hash.digest("hex") : null }) };
 }
 
 async function readControlBody(req) {
@@ -246,6 +256,12 @@ export async function POST(req) {
       return error(502, `Destination provider returned HTTP ${destinationResponse.status}`);
     }
     await destinationResponse.body?.cancel().catch(() => {});
+    // The destination can answer before the source stream reports its end.
+    await Promise.race([limited.completion, new Promise((_, reject) => {
+      const timedOut = () => reject(Object.assign(new Error("Transfer timed out"), { name: "AbortError" }));
+      if (abort.signal.aborted) timedOut();
+      else abort.signal.addEventListener("abort", timedOut, { once: true });
+    })]);
     const integrity = limited.result();
     if (integrity.sha256 === null || sourceLength !== null && integrity.bytes !== sourceLength) {
       return error(502, "Transfer byte count did not match the source response");
