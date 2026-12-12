@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
-import {readFileSync} from "node:fs";
+import {readFileSync,writeFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 
 const base="http://127.0.0.1:3000";
@@ -284,7 +284,7 @@ assert.match(directCommandFiles.headers.get("content-type")||"",/application\/gz
 const directArchive=Buffer.from(await directCommandFiles.arrayBuffer());
 assert.ok(directArchive.byteLength>0);
 const archivePath="/tmp/token-proxy-command-files.tar.gz";
-require("node:fs").writeFileSync(archivePath,directArchive);
+writeFileSync(archivePath,directArchive);
 const archiveList=execFileSync("tar",["-tzf",archivePath],{encoding:"utf8"});
 assert.match(archiveList,/artifact\.txt/);
 const archivedGitConfig=execFileSync("tar",["-xOzf",archivePath,"./.git/config"],{encoding:"utf8"});
