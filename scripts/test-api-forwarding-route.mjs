@@ -91,11 +91,15 @@ const mcpDownloadResponse = await fetch(base + "/api/mcp", {
 assert.equal(mcpDownloadResponse.status, 200, await mcpDownloadResponse.clone().text());
 const mcpDownloadPayload = await mcpDownloadResponse.json();
 assert.equal(mcpDownloadPayload.result.isError, false, JSON.stringify(mcpDownloadPayload));
-assert.equal(mcpDownloadPayload.result.content[1].type, "resource");
-const mcpDownloaded = Buffer.from(mcpDownloadPayload.result.content[1].resource.blob, "base64");
+const mcpDownloadUrl = mcpDownloadPayload.result.content[0].text.match(/https?:\\/\\/[^\\s]+/)?.[0];
+assert.ok(mcpDownloadUrl, JSON.stringify(mcpDownloadPayload));
+const mcpDownloadFileResponse = await fetch(mcpDownloadUrl);
+assert.equal(mcpDownloadFileResponse.status, 200);
+const mcpDownloaded = Buffer.from(await mcpDownloadFileResponse.arrayBuffer());
 assert.equal(mcpDownloaded.byteLength, 512 * 1024);
 assert.equal(createHash("sha256").update(mcpDownloaded).digest("hex"),
   createHash("sha256").update(Buffer.alloc(512 * 1024, 0x5a)).digest("hex"));
+assert.equal((await fetch(mcpDownloadUrl)).status, 404, "MCP download link must be single-use");
 
 const mcpDownloadChunks = [];
 for (let start = 0; start < 1536 * 1024; start += 512 * 1024) {
@@ -111,10 +115,13 @@ for (let start = 0; start < 1536 * 1024; start += 512 * 1024) {
   assert.equal(chunkResponse.status, 200, await chunkResponse.clone().text());
   const chunkPayload = await chunkResponse.json();
   assert.equal(chunkPayload.result.isError, false, JSON.stringify(chunkPayload));
-  const resource = chunkPayload.result.content.find(item => item.type === "resource")?.resource;
-  assert.ok(resource, JSON.stringify(chunkPayload));
   assert.match(chunkPayload.result.content[0].text, new RegExp("bytes " + start + "-" + end + "/1572864"));
-  mcpDownloadChunks.push(Buffer.from(resource.blob, "base64"));
+  const chunkUrl = chunkPayload.result.content[0].text.match(/https?:\\/\\/[^\\s]+/)?.[0];
+  assert.ok(chunkUrl, JSON.stringify(chunkPayload));
+  const chunkFile = await fetch(chunkUrl);
+  assert.equal(chunkFile.status, 200);
+  mcpDownloadChunks.push(Buffer.from(await chunkFile.arrayBuffer()));
+  assert.equal((await fetch(chunkUrl)).status, 404, "MCP range links must be single-use");
 }
 const reconstructedMcpDownload = Buffer.concat(mcpDownloadChunks);
 assert.equal(reconstructedMcpDownload.byteLength, 1536 * 1024);
