@@ -206,8 +206,21 @@ async function callProxy(args, publicBase) {
         body: JSON.stringify({ command: args.command, args: args.args, ...(args.return_files === true ? { return_files: true } : {}) }),
         redirect: "manual", signal: ac.signal,
       });
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "");
+        return textResult(`HTTP ${res.status}\n${detail.slice(0, MAX_OUT)}`, true);
+      }
+      if ((res.headers.get("content-type") || "").includes("application/gzip")) {
+        try {
+          const { id: downloadId, bytes } = await storeMcpDownload(res.body);
+          const link = new URL("/api/mcp/download/" + downloadId, publicBase).toString();
+          return textResult("Command completed. Archive: " + bytes + " bytes. Download link (expires in 10 minutes and works once): " + link);
+        } catch (error) {
+          await res.body?.cancel().catch(() => {});
+          return textResult(error instanceof RangeError ? error.message : "Could not stage the command archive for download.", true);
+        }
+      }
       const result = await res.json().catch(() => null);
-      if (!res.ok) return textResult(`HTTP ${res.status}\n${JSON.stringify(result || {})}`, true);
       return textResult(JSON.stringify(result));
     } catch (e) {
       return textResult(e?.name === "AbortError" ? "The command request took too long." : "The command request failed.", true);
