@@ -183,6 +183,42 @@ const github=await createService("github");
 const githubAccess=await generate(github);
 const gh=(path,host="api.github.com")=>({service_id:github.id,service_key:githubAccess.key,host,path});
 const transfer=(source,destination)=>fetch(base+"/api/transfers",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({source,destination})});
+
+const sanityEndpoint={service_id:sanity.id,service_key:sanityAccess.key,host:"abcdefgh.api.sanity.io",path:"/v2024-06-24/assets/files/testdataset?filename=transfer-matrix.bin",method:"POST"};
+const cloudflareEndpoint={service_id:cloudflare.id,service_key:cloudflareAccess.key,host:"api.cloudflare.com",path:cloudflareR2Path,method:"PUT"};
+const githubEndpoint={service_id:github.id,service_key:githubAccess.key,host:"uploads.github.com",path:"/repos/example/fixture-repo/releases/7/assets?name=fixture.bin",method:"POST"};
+const githubSource=gh("/repos/example/fixture-repo/releases/assets/7");
+const sanitySource={service_id:sanity.id,service_key:sanityAccess.key,host:"cdn.sanity.io",path:"/files/abcdefgh/testdataset/file-fixture.bin"};
+const cloudflareSource={service_id:cloudflare.id,service_key:cloudflareAccess.key,host:"api.cloudflare.com",path:cloudflareR2Path};
+const transferMatrix=[
+  ["GitHub -> Sanity",githubSource,sanityEndpoint,2*1024*1024],
+  ["Sanity -> GitHub",sanitySource,githubEndpoint,512*1024],
+  ["GitHub -> Cloudflare R2",githubSource,cloudflareEndpoint,2*1024*1024],
+  ["Cloudflare R2 -> GitHub",cloudflareSource,githubEndpoint,512*1024],
+  ["Sanity -> Cloudflare R2",sanitySource,cloudflareEndpoint,512*1024],
+  ["Cloudflare R2 -> Sanity",cloudflareSource,sanityEndpoint,512*1024],
+];
+async function mcpTransfer(source,destination,id){
+  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
+    jsonrpc:"2.0",id,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"transfer",source,destination}},
+  })});
+}
+for(const [index,[label,source,destination,expectedBytes]] of transferMatrix.entries()){
+  const direct=await transfer(source,destination);
+  assert.equal(direct.status,200,label+" direct HTTP: "+await direct.clone().text());
+  const directResult=await direct.json();
+  assert.equal(directResult.ok,true,label+" direct HTTP completion");
+  assert.equal(directResult.bytes_transferred,expectedBytes,label+" direct HTTP byte count");
+  assert.match(directResult.sha256,/^[a-f0-9]{64}$/,label+" direct HTTP SHA-256");
+  const viaMcp=await mcpTransfer(source,destination,60+index);
+  assert.equal(viaMcp.status,200,label+" MCP: "+await viaMcp.clone().text());
+  const mcpResult=await viaMcp.json();
+  assert.equal(mcpResult.result.isError,false,label+" MCP completion: "+JSON.stringify(mcpResult));
+  assert.match(mcpResult.result.content[0].text,/Transfer completed/);
+  assert.match(mcpResult.result.content[0].text,/bytes_transferred/);
+  assert.doesNotMatch(JSON.stringify(mcpResult),/base64|file-fixture/,"MCP must return metadata, not file bytes");
+}
+console.log("PASS: all six provider-to-provider directions work through direct HTTP and MCP proxy_request transfer mode.");
 for(const [path,size] of [["/repos/example/fixture-repo/releases/assets/7",2*1024*1024],["/repos/example/fixture-repo/contents/large.bin",128*1024],["/repos/example/fixture-repo/zipball/main",256*1024]]){
   const response=await transfer(gh(path),transferBody.destination);
   assert.equal(response.status,200,path+" "+await response.clone().text());
