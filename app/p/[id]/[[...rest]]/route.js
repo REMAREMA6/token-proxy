@@ -1,3 +1,6 @@
+import { createReadStream } from "node:fs";
+import { unlink } from "node:fs/promises";
+import { Readable } from "node:stream";
 import { sql } from "@/lib/db";
 import { openToken } from "@/lib/crypto";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
@@ -5,6 +8,7 @@ import { runCommand, validateCommandRequest } from "@/lib/command-runner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 600;
 const RATE_LIMIT = 120;
 const MAX_BODY = 64 * 1024;
 function err(status, message, headers = {}) { return Response.json({ error: message }, { status, headers }); }
@@ -59,6 +63,21 @@ async function run(req, ctx) {
       VALUES (${id}, 'COMMAND', ${body.command}, ${result.exit_code === 0 ? 200 : 400})`;
     await sql`UPDATE proxy_keys SET last_used_at = now() WHERE proxy_id = ${id} AND revoked_at IS NULL`;
   } catch {}
+  if (result.archive_path) {
+    const archivePath = result.archive_path;
+    const stream = createReadStream(archivePath);
+    stream.once("close", () => { void unlink(archivePath).catch(() => {}); });
+    stream.once("error", () => { void unlink(archivePath).catch(() => {}); });
+    return new Response(Readable.toWeb(stream), {
+      headers: {
+        "content-type": "application/gzip",
+        "content-length": String(result.archive_bytes),
+        "content-disposition": 'attachment; filename="command-files.tar.gz"',
+        "cache-control": "no-store",
+        "x-token-proxy-exit-code": String(result.exit_code),
+      },
+    });
+  }
   return Response.json(result);
 }
 async function handle(req, ctx) {
