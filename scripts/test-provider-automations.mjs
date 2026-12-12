@@ -187,7 +187,7 @@ assert.equal(mcpLargeBinary.status,200);
 const mcpLargeBinaryJson=await mcpLargeBinary.json();
 assert.equal(mcpLargeBinaryJson.result.isError,false,JSON.stringify(mcpLargeBinaryJson));
 const mcpLargeBinaryText=mcpLargeBinaryJson.result.content[0].text;
-const mcpLargeBinaryUrl=mcpLargeBinaryText.match(/https?:\\/\\/[^\\s]+/)?.[0];
+const mcpLargeBinaryUrl=mcpLargeBinaryText.match(/https?:\/\/[^\s]+/)?.[0];
 assert.ok(mcpLargeBinaryUrl,"large MCP binary response must include a download link");
 assert.match(mcpLargeBinaryText,/bytes/);
 const mcpLargeBinaryDownload=await fetch(mcpLargeBinaryUrl);
