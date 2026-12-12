@@ -288,7 +288,7 @@ writeFileSync(archivePath,directArchive);
 const archiveList=execFileSync("tar",["-tzf",archivePath],{encoding:"utf8"});
 assert.match(archiveList,/artifact\.txt/);
 const archivedGitConfig=execFileSync("tar",["-xOzf",archivePath,"./.git/config"],{encoding:"utf8"});
-assert.doesNotMatch(archivedGitConfig,fixture.token,"returned .git/config must not contain the provider token");
+assert.equal(archivedGitConfig.includes(fixture.token),false,"returned .git/config must not contain the provider token");
 assert.match(archivedGitConfig,/\[REDACTED\]/);
 
 const mcpCommandFiles=await mcpCommand(sanity,"api.sanity.io","node",["-e","require('fs').writeFileSync('mcp-artifact.txt','mcp-file-ok')"],sanityAccess.key,true);
