@@ -41,7 +41,7 @@ assert.ok(file.includes("/actions/artifacts/ARTIFACT_ID/zip"));
 assert.match(file,/strips the GitHub Authorization header/);
 
 assert.match(file,/x-token-proxy-transfer: stream/);
-assert.match(file,/MCP binary downloads use single-use links that expire after 10 minutes/);
+assert.match(file,/MCP binary downloads use a temporary, single-use link that expires after 10 minutes/);
 assert.match(file,/body_base64/);
 assert.match(file,/range: bytes=start-end/);
 assert.match(file,/API request:[\s\S]*Authorization Bearer header/);
@@ -246,7 +246,7 @@ assert.match(customSkill,/Both access paths support \*\*API requests and command
 assert.match(customSkill,/### Direct HTTP request formats/);
 assert.match(customSkill,/Large file transfer:/);
 assert.match(customSkill,/x-token-proxy-transfer: stream/);
-assert.match(customSkill,/MCP binary downloads use single-use links that expire after 10 minutes/);
+assert.match(customSkill,/MCP binary downloads use a temporary, single-use link that expires after 10 minutes/);
 assert.match(customSkill,/body_base64/);
 assert.match(customSkill,/range: bytes=start-end/);
 
