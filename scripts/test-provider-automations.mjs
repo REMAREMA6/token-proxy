@@ -34,11 +34,11 @@ async function generate(service) {
 async function api(service,host,path,key) {
   return fetch(base+"/api/forward/"+service.id+"/"+host+path,{headers:{authorization:"Bearer "+key}});
 }
-async function command(service,host,executable,args,key) {
-  return fetch(base+"/s/"+service.id+"/"+host,{method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json"},body:JSON.stringify({command:executable,args})});
+async function command(service,host,executable,args,key,returnFiles=false) {
+  return fetch(base+"/s/"+service.id+"/"+host,{method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json"},body:JSON.stringify({command:executable,args,...(returnFiles?{return_files:true}:{})})});
 }
-async function mcpCommand(service,host,executable,args,key) {
-  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"command",service_id:service.id,service_key:key,host,command:executable,args}}})});
+async function mcpCommand(service,host,executable,args,key,returnFiles=false) {
+  return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"command",service_id:service.id,service_key:key,host,command:executable,args,...(returnFiles?{return_files:true}:{})}}})});
 }
 async function mcpApi(service,host,path,key) {
   return fetch(base+"/api/mcp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"proxy_request",arguments:{mode:"api",service_id:service.id,service_key:key,host,method:"GET",path}}})});
@@ -261,6 +261,34 @@ assert.equal(mcpSanity.status,200);
 const mcpSanityResult=await mcpSanity.json();
 assert.equal(mcpSanityResult.result.isError,false,JSON.stringify(mcpSanityResult));
 assert.equal(JSON.parse(mcpSanityResult.result.content[0].text).exit_code,0);
+
+// Command file returns include the complete workspace and scrub the provider token.
+const directCommandFiles=await command(sanity,"api.sanity.io","node",["-e","require('fs').mkdirSync('.git',{recursive:true});require('fs').writeFileSync('.git/config','url=https://'+process.env.TOKEN+'@github.com/example/repo.git\\n');require('fs').writeFileSync('artifact.txt','returned-file-ok')"],sanityAccess.key,true);
+assert.equal(directCommandFiles.status,200,await directCommandFiles.clone().text());
+assert.match(directCommandFiles.headers.get("content-type")||"",/application\\/gzip/);
+const directArchive=Buffer.from(await directCommandFiles.arrayBuffer());
+assert.ok(directArchive.byteLength>0);
+const archivePath="/tmp/token-proxy-command-files.tar.gz";
+require("node:fs").writeFileSync(archivePath,directArchive);
+const archiveList=execFileSync("tar",["-tzf",archivePath],{encoding:"utf8"});
+assert.match(archiveList,/artifact\\.txt/);
+const archivedGitConfig=execFileSync("tar",["-xOzf",archivePath,"./.git/config"],{encoding:"utf8"});
+assert.doesNotMatch(archivedGitConfig,fixture.token,"returned .git/config must not contain the provider token");
+assert.match(archivedGitConfig,/\\[REDACTED\\]/);
+
+const mcpCommandFiles=await mcpCommand(sanity,"api.sanity.io","node",["-e","require('fs').writeFileSync('mcp-artifact.txt','mcp-file-ok')"],sanityAccess.key,true);
+assert.equal(mcpCommandFiles.status,200);
+const mcpCommandFilesJson=await mcpCommandFiles.json();
+assert.equal(mcpCommandFilesJson.result.isError,false,JSON.stringify(mcpCommandFilesJson));
+const mcpCommandFilesText=mcpCommandFilesJson.result.content[0].text;
+const mcpDownloadUrl=mcpCommandFilesText.match(/https?:\\/\\/[^\\s]+/)?.[0];
+assert.ok(mcpDownloadUrl,"MCP command response must return a download link");
+const mcpArchiveResponse=await fetch(mcpDownloadUrl);
+assert.equal(mcpArchiveResponse.status,200);
+const mcpArchiveBytes=Buffer.from(await mcpArchiveResponse.arrayBuffer());
+assert.ok(mcpArchiveBytes.byteLength>0);
+const mcpDownloadAgain=await fetch(mcpDownloadUrl);
+assert.equal(mcpDownloadAgain.status,404,"MCP download links must be single-use");
 
 const mcpCloudflare=await mcpCommand(cloudflare,"api.cloudflare.com","wrangler",["--version"],cloudflareAccess.key);
 assert.equal(mcpCloudflare.status,200);
