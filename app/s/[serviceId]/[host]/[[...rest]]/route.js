@@ -8,6 +8,7 @@ import { runCommand, validateCommandRequest } from "@/lib/command-runner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 600;
 const RATE_LIMIT = 120;
 const MAX_BODY = 64 * 1024;
 
