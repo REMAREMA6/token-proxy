@@ -164,10 +164,15 @@ const mcpReleaseDownload = await fetch(base + "/api/mcp", {
 assert.equal(mcpReleaseDownload.status, 200, await mcpReleaseDownload.clone().text());
 const mcpReleaseDownloadPayload = await mcpReleaseDownload.json();
 assert.equal(mcpReleaseDownloadPayload.result.isError, false, JSON.stringify(mcpReleaseDownloadPayload));
-assert.equal(mcpReleaseDownloadPayload.result.content[1].type, "resource");
-const mcpReleaseBytes = Buffer.from(mcpReleaseDownloadPayload.result.content[1].resource.blob, "base64");
+const mcpReleaseDownloadUrl = mcpReleaseDownloadPayload.result.content[0].text.match(/https?:\\/\\/[^\\s]+/)?.[0];
+assert.ok(mcpReleaseDownloadUrl, JSON.stringify(mcpReleaseDownloadPayload));
+assert.match(mcpReleaseDownloadPayload.result.content[0].text,/bytes 0-524287\\//);
+const mcpReleaseFile = await fetch(mcpReleaseDownloadUrl);
+assert.equal(mcpReleaseFile.status, 200);
+const mcpReleaseBytes = Buffer.from(await mcpReleaseFile.arrayBuffer());
 assert.equal(mcpReleaseBytes.byteLength, 512 * 1024);
 assert.equal(mcpReleaseBytes[0], 0x6b);
+assert.equal((await fetch(mcpReleaseDownloadUrl)).status, 404, "MCP release download link must be single-use");
 
 const repositoryArchive = await fetch(base + "/api/forward/" + service.id + "/api.github.com/repos/example/fixture-repo/zipball/main", {
   headers: { authorization: "Bearer " + key, "x-token-proxy-transfer": "stream" },
