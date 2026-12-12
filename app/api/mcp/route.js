@@ -280,7 +280,8 @@ async function callProxy(args, publicBase) {
       try {
         const { id: downloadId, bytes } = await storeMcpDownload(res.body);
         const link = new URL("/api/mcp/download/" + downloadId, publicBase).toString();
-        return textResult("HTTP " + res.status + "\\nFile ready: " + bytes + " bytes; " + (contentType || "application/octet-stream") + ". Download link (expires in 10 minutes and works once): " + link);
+        const contentRange = res.headers.get("content-range");
+        return textResult("HTTP " + res.status + "\\nFile ready: " + bytes + " bytes; " + (contentType || "application/octet-stream") + (contentRange ? "; " + contentRange : "") + ". Download link (expires in 10 minutes and works once): " + link);
       } catch (error) {
         await res.body?.cancel().catch(() => {});
         return textResult(error instanceof RangeError ? error.message : "Could not stage the file for download.", true);
