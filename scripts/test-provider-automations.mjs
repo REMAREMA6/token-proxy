@@ -66,6 +66,26 @@ assert.equal(sanityInvalidProject.status,403,"Sanity host exception must only ac
 const sanityExternalHost=await api(sanity,"example.com","/v2021-06-07/data/query/production?query=%2A",sanityAccess.key);
 assert.equal(sanityExternalHost.status,403,"Sanity template must not allow unrelated hosts");
 
+const sanityFromUrl=await fetch(base+"/api/forward/"+sanity.id+"/abcdefgh.api.sanity.io/v2024-06-24/assets/files/testdataset/from-url",{method:"POST",headers:{authorization:"Bearer "+sanityAccess.key,"content-type":"application/json"},body:JSON.stringify({url:"https://example.com/source.bin",filename:"source.bin"})});
+assert.equal(sanityFromUrl.status,200,await sanityFromUrl.clone().text());
+assert.equal((await sanityFromUrl.json()).document.originalFilename,"source.bin");
+
+const sanityAssetBytes=Buffer.alloc(2*1024*1024,0x4a);
+const sanityAssetUpload=await fetch(base+"/api/forward/"+sanity.id+"/abcdefgh.api.sanity.io/v2024-06-24/assets/files/testdataset?filename=large.bin",{method:"POST",headers:{authorization:"Bearer "+sanityAccess.key,"content-type":"application/octet-stream","x-token-proxy-transfer":"stream"},body:sanityAssetBytes});
+assert.equal(sanityAssetUpload.status,200,await sanityAssetUpload.clone().text());
+const sanityAssetResult=await sanityAssetUpload.json();
+assert.equal(sanityAssetResult.document.size,sanityAssetBytes.byteLength);
+const sanityCdnDownload=await fetch(base+"/api/forward/"+sanity.id+"/cdn.sanity.io/files/abcdefgh/testdataset/file-fixture.bin",{headers:{authorization:"Bearer "+sanityAccess.key,"x-token-proxy-transfer":"stream"}});
+assert.equal(sanityCdnDownload.status,200,await sanityCdnDownload.clone().text());
+const sanityCdnBytes=Buffer.from(await sanityCdnDownload.arrayBuffer());
+assert.equal(sanityCdnBytes.byteLength,512*1024);
+assert.equal(sanityCdnBytes[0],0x71);
+const sanityCdnWrite=await fetch(base+"/api/forward/"+sanity.id+"/cdn.sanity.io/files/abcdefgh/testdataset/file-fixture.bin",{method:"POST",headers:{authorization:"Bearer "+sanityAccess.key,"content-type":"application/octet-stream"},body:"blocked"});
+assert.equal(sanityCdnWrite.status,405,"Sanity CDN host must remain read-only");
+const sanityCdnText=await fetch(base+"/api/forward/"+sanity.id+"/cdn.sanity.io/files/abcdefgh/testdataset/readme.txt",{headers:{authorization:"Bearer "+sanityAccess.key}});
+assert.equal(sanityCdnText.status,200,await sanityCdnText.clone().text());
+assert.equal(await sanityCdnText.text(),"asset text untouched","tokenless text CDN responses must not be altered by credential redaction");
+
 const mcpSanityApi=await mcpApi(sanity,"api.sanity.io","/v2021-06-07/projects",sanityAccess.key);
 assert.equal(mcpSanityApi.status,200);
 const mcpSanityApiResult=await mcpSanityApi.json();
@@ -95,6 +115,95 @@ assert.match(cloudflareAccess.skill,/mode: "command"/);
 const cloudflareApi=await api(cloudflare,"api.cloudflare.com","/client/v4/user/tokens/verify",cloudflareAccess.key);
 assert.equal(cloudflareApi.status,200,await cloudflareApi.clone().text());
 assert.equal((await cloudflareApi.json()).path,"/client/v4/user/tokens/verify");
+
+const cloudflareR2Path="/client/v4/accounts/0123456789abcdef0123456789abcdef/r2/buckets/fixture-bucket/objects/large.bin";
+const cloudflareR2Bytes=Buffer.alloc(2*1024*1024,0x4b);
+const cloudflareR2Upload=await fetch(base+"/api/forward/"+cloudflare.id+"/api.cloudflare.com"+cloudflareR2Path,{method:"PUT",headers:{authorization:"Bearer "+cloudflareAccess.key,"content-type":"application/octet-stream","x-token-proxy-transfer":"stream"},body:cloudflareR2Bytes});
+assert.equal(cloudflareR2Upload.status,200,await cloudflareR2Upload.clone().text());
+assert.equal((await cloudflareR2Upload.json()).result.size,cloudflareR2Bytes.byteLength);
+const cloudflareR2Download=await fetch(base+"/api/forward/"+cloudflare.id+"/api.cloudflare.com"+cloudflareR2Path,{headers:{authorization:"Bearer "+cloudflareAccess.key,"x-token-proxy-transfer":"stream"}});
+assert.equal(cloudflareR2Download.status,200,await cloudflareR2Download.clone().text());
+const cloudflareR2Downloaded=Buffer.from(await cloudflareR2Download.arrayBuffer());
+assert.equal(cloudflareR2Downloaded.byteLength,512*1024);
+assert.equal(cloudflareR2Downloaded[0],0x72);
+
+const transferBody = {
+  source: { service_id: sanity.id, service_key: sanityAccess.key, host: "cdn.sanity.io", path: "/files/abcdefgh/testdataset/file-fixture.bin" },
+  destination: { service_id: cloudflare.id, service_key: cloudflareAccess.key, host: "api.cloudflare.com", path: cloudflareR2Path, method: "PUT" },
+};
+const providerTransfer = await fetch(base + "/api/transfers", {
+  method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(transferBody),
+});
+assert.equal(providerTransfer.status, 200, await providerTransfer.clone().text());
+const providerTransferResult = await providerTransfer.json();
+assert.equal(providerTransferResult.ok, true);
+assert.equal(providerTransferResult.bytes_transferred, 512 * 1024);
+assert.match(providerTransferResult.sha256, /^[a-f0-9]{64}$/);
+assert.equal(typeof providerTransferResult.byte_count_verified, "boolean");
+assert.equal(providerTransferResult.checksum_verified, false);
+const mcpProviderTransfer = await fetch(base + "/api/mcp", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 41, method: "tools/call", params: {
+    name: "proxy_request", arguments: { mode: "transfer", ...transferBody },
+  } }),
+});
+assert.equal(mcpProviderTransfer.status, 200, await mcpProviderTransfer.clone().text());
+const mcpProviderTransferResult = await mcpProviderTransfer.json();
+assert.equal(mcpProviderTransferResult.result.isError, false, JSON.stringify(mcpProviderTransferResult));
+assert.match(mcpProviderTransferResult.result.content[0].text, /bytes_transferred/);
+assert.doesNotMatch(JSON.stringify(mcpProviderTransferResult), /file-fixture|base64/i);
+const transferBadHost = await fetch(base + "/api/transfers", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ ...transferBody, source: { ...transferBody.source, host: "example.com" } }),
+});
+assert.equal(transferBadHost.status, 403);
+
+const transferBadKey = await fetch(base + "/api/transfers", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ ...transferBody, source: { ...transferBody.source, service_key: "px_live_invalid_key_1234567890123456" } }),
+});
+assert.equal(transferBadKey.status, 401);
+
+// Reverse direction uses POST for a Sanity Content Lake asset destination.
+const reverseTransfer = await fetch(base + "/api/transfers", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    source: { service_id: cloudflare.id, service_key: cloudflareAccess.key, host: "api.cloudflare.com", path: cloudflareR2Path },
+    destination: { service_id: sanity.id, service_key: sanityAccess.key, host: "abcdefgh.api.sanity.io", path: "/v2024-06-24/assets/files/testdataset?filename=provider-copy.bin", method: "POST" },
+  }),
+});
+assert.equal(reverseTransfer.status, 200, await reverseTransfer.clone().text());
+const reverseTransferResult = await reverseTransfer.json();
+assert.equal(reverseTransferResult.ok, true);
+assert.equal(reverseTransferResult.bytes_transferred, 512 * 1024);
+
+
+// GitHub as source and destination on /api/transfers.
+const github=await createService("github");
+const githubAccess=await generate(github);
+const gh=(path,host="api.github.com")=>({service_id:github.id,service_key:githubAccess.key,host,path});
+const transfer=(source,destination)=>fetch(base+"/api/transfers",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({source,destination})});
+for(const [path,size] of [["/repos/example/fixture-repo/releases/assets/7",2*1024*1024],["/repos/example/fixture-repo/contents/large.bin",128*1024],["/repos/example/fixture-repo/zipball/main",256*1024]]){
+  const response=await transfer(gh(path),transferBody.destination);
+  assert.equal(response.status,200,path+" "+await response.clone().text());
+  assert.equal((await response.json()).bytes_transferred,size,path);
+}
+const assetUpload=await transfer(transferBody.source,{...gh("/repos/example/fixture-repo/releases/7/assets?name=fixture.bin","uploads.github.com"),method:"POST"});
+assert.equal(assetUpload.status,200,await assetUpload.clone().text());
+assert.equal((await assetUpload.json()).destination_status,201);
+for(const path of ["/repos/example/fixture-repo/actions/artifacts/99/zip","/repos/example/fixture-repo/releases/assets/8"]){
+  const response=await transfer(gh(path),transferBody.destination);
+  assert.equal(response.status,502,"untrusted or looping redirects must not be followed: "+path);
+  assert.match(await response.text(),/HTTP 302/);
+}
+assert.equal((await transfer(gh("/repos/example/fixture-repo/zipball/main","uploads.github.com"),transferBody.destination)).status,403);
+assert.equal((await transfer(gh("/repos/example/fixture-repo/too-large"),transferBody.destination)).status,413);
+for(const path of ["/\t/evil.example/x","/\n/evil.example/x","/\r/evil.example/x"]){
+  assert.equal((await transfer(gh(path),transferBody.destination)).status,400,"source path must not change host");
+  assert.equal((await transfer(transferBody.source,{...transferBody.destination,path})).status,400,"destination path must not change host");
+}
+assert.equal((await request("/api/services/"+github.id,{method:"DELETE"})).status,200);
+
 const mcpCloudflareApi=await mcpApi(cloudflare,"api.cloudflare.com","/client/v4/user/tokens/verify",cloudflareAccess.key);
 assert.equal(mcpCloudflareApi.status,200);
 const mcpCloudflareApiResult=await mcpCloudflareApi.json();

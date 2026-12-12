@@ -6,6 +6,8 @@ import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// Streams an authenticated source provider response directly into a separately authorized destination.
+
 const MAX_BYTES = Math.min(
   Number.isSafeInteger(Number(process.env.TRANSFER_MAX_BYTES)) && Number(process.env.TRANSFER_MAX_BYTES) > 0
     ? Number(process.env.TRANSFER_MAX_BYTES) : 1024 * 1024 * 1024,
@@ -28,11 +30,12 @@ function validHost(host) {
       part.length > 0 && part.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(part));
 }
 function validPath(path) {
-  if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") ||
+  // URL parsing silently drops tabs and newlines, which can turn a path into another host.
+  if (typeof path !== "string" || /[\u0000-\u0020\u007f]/.test(path) || !path.startsWith("/") || path.startsWith("//") ||
       path.length > 4096 || path.includes("#") || path.includes("\\")) return false;
   try {
     const decoded = decodeURIComponent(path);
-    return !decoded.split(/[/?]/).some((part) => part === "." || part === "..") && !decoded.startsWith("//");
+    return !decoded.includes("\\") && !decoded.split(/[/?]/).some((part) => part === "." || part === "..") && !decoded.startsWith("//");
   } catch { return false; }
 }
 function allowedByTemplate(service, host, role) {
@@ -91,7 +94,10 @@ async function authorize(serviceId, key, host, role) {
 }
 function upstreamUrl(host, path) {
   const testOrigin = process.env.TEST_UPSTREAM_ORIGIN;
-  return new URL(path, testOrigin || `https://${host}`);
+  const base = new URL(testOrigin || `https://${host}`);
+  const url = new URL(path, base);
+  if (url.origin !== base.origin) throw new Error("Transfer path changed the target host");
+  return url;
 }
 function approvedGithubDownload(url) {
   const testOrigin = process.env.TEST_UPSTREAM_ORIGIN;
@@ -104,14 +110,13 @@ function approvedGithubDownload(url) {
     "github-releases.githubusercontent.com", "github-registry-files.githubusercontent.com",
   ]).has(host) || host.endsWith(".blob.core.windows.net") && host.split(".").length === 5;
 }
-function hashAndLimit(source, maxBytes, controller) {
+function hashAndLimit(source, maxBytes, controller, onLimit = () => {}) {
   const reader = source.getReader();
   const hash = createHash("sha256");
   let bytes = 0;
   let ended = false;
-  let resolveCompletion;
-  let rejectCompletion;
-  const completion = new Promise((resolve, reject) => { resolveCompletion = resolve; rejectCompletion = reject; });
+  let settle, fail;
+  const completion = new Promise((resolve, reject) => { settle = resolve; fail = reject; });
   completion.catch(() => {});
   const stream = new ReadableStream({
     async pull(target) {
@@ -119,25 +124,26 @@ function hashAndLimit(source, maxBytes, controller) {
         const part = await reader.read();
         if (part.done) {
           ended = true;
-          resolveCompletion();
+          settle();
           target.close();
           return;
         }
         bytes += part.value.byteLength;
         if (bytes > maxBytes) {
+          onLimit();
           await reader.cancel("Transfer size limit exceeded").catch(() => {});
           controller.abort();
           const limitError = new RangeError("Transfer size limit exceeded");
-          rejectCompletion(limitError);
+          fail(limitError);
           target.error(limitError);
           return;
         }
         hash.update(part.value);
         target.enqueue(part.value);
-      } catch (e) { rejectCompletion(e); target.error(e); }
+      } catch (e) { fail(e); target.error(e); }
     },
     async cancel(reason) {
-      try { await reader.cancel(reason); } finally { ended = true; rejectCompletion(new Error("Transfer stream cancelled")); }
+      try { await reader.cancel(reason); } finally { ended = true; fail(new Error("Transfer stream cancelled")); }
     },
   });
   return { stream, completion, result: () => ({ bytes, sha256: ended ? hash.digest("hex") : null }) };
@@ -166,6 +172,7 @@ async function readControlBody(req) {
   } catch { return null; }
 }
 
+// The transfer control request is deliberately small; file bytes never enter this JSON body.
 export async function POST(req) {
   const input = await readControlBody(req);
   if (!input) return error(400, "Request body must be valid JSON and no larger than 32 KiB");
@@ -178,7 +185,8 @@ export async function POST(req) {
     return item && typeof item === "object" && !Array.isArray(item) &&
       Object.keys(item).every((key) => ["service_id", "service_key", "host", "path", "method"].includes(key)) &&
       typeof item.service_id === "string" && typeof item.service_key === "string" &&
-      typeof item.host === "string" && typeof item.path === "string" && validPath(item.path) &&\n      (item.method === undefined || ["POST", "PUT"].includes(item.method));
+      typeof item.host === "string" && typeof item.path === "string" && validPath(item.path) &&
+      (item.method === undefined || ["POST", "PUT"].includes(item.method));
   })) return error(400, "Each endpoint requires service_id, service_key, host and an absolute API path; destination method may be POST or PUT");
   if (source.service_id === destination.service_id) return error(400, "Source and destination must be different services");
 
@@ -195,19 +203,20 @@ export async function POST(req) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   let sourceResponse;
+  let exceededLimit = false;
   try {
     const sourcePath = source.path.split("?")[0];
     let sourceAccept = "*/*";
-    if (source.service.automation_template === "github") {
+    if (src.service.automation_template === "github") {
       sourceAccept = sourcePath.includes("/releases/assets/")
         ? "application/octet-stream"
-        : /^\\/repos\\/[^/]+\\/[^/]+\\/contents\\/.+$/.test(sourcePath)
+        : sourcePath.includes("/contents/")
           ? "application/vnd.github.raw+json" : "application/vnd.github+json";
     }
     const sourceHeaders = new Headers({ accept: sourceAccept, "accept-encoding": "identity", "user-agent": "token-proxy-transfer" });
     if (src.token) sourceHeaders.set("authorization", `Bearer ${src.token}`);
     sourceResponse = await fetch(sourceUrl, { method: "GET", headers: sourceHeaders, redirect: "manual", signal: abort.signal });
-    if (source.service.automation_template === "github" && [301, 302, 303, 307, 308].includes(sourceResponse.status)) {
+    if (src.service.automation_template === "github" && [301, 302, 303, 307, 308].includes(sourceResponse.status)) {
       let hops = 0;
       while ([301, 302, 303, 307, 308].includes(sourceResponse.status) && hops < 3) {
         const location = sourceResponse.headers.get("location");
@@ -237,7 +246,7 @@ export async function POST(req) {
     });
     if (dst.token) destinationHeaders.set("authorization", `Bearer ${dst.token}`);
     if (sourceLength !== null) destinationHeaders.set("content-length", String(sourceLength));
-    const limited = hashAndLimit(sourceResponse.body, MAX_BYTES, abort);
+    const limited = hashAndLimit(sourceResponse.body, MAX_BYTES, abort, () => { exceededLimit = true; });
     const destinationResponse = await fetch(destinationUrl, {
       method: destination.method || "PUT", headers: destinationHeaders, body: limited.stream,
       duplex: "half", redirect: "manual", signal: abort.signal,
@@ -247,15 +256,20 @@ export async function POST(req) {
       return error(502, `Destination provider returned HTTP ${destinationResponse.status}`);
     }
     await destinationResponse.body?.cancel().catch(() => {});
-    await limited.completion;
+    // The destination can answer before the source stream reports its end.
+    await Promise.race([limited.completion, new Promise((_, reject) => {
+      const timedOut = () => reject(Object.assign(new Error("Transfer timed out"), { name: "AbortError" }));
+      if (abort.signal.aborted) timedOut();
+      else abort.signal.addEventListener("abort", timedOut, { once: true });
+    })]);
     const integrity = limited.result();
-    if (sourceLength !== null && integrity.bytes !== sourceLength) {
+    if (integrity.sha256 === null || sourceLength !== null && integrity.bytes !== sourceLength) {
       return error(502, "Transfer byte count did not match the source response");
     }
     await sql`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
-      VALUES (${src.service.proxy_id}, ${source.service_id}, 'GET', ${source.path}, ${sourceResponse.status})`;
+      VALUES (${src.service.proxy_id}, ${source.service_id}, 'GET', ${source.path.split("?")[0]}, ${sourceResponse.status})`;
     await sql`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
-      VALUES (${dst.service.proxy_id}, ${destination.service_id}, ${destination.method || "PUT"}, ${destination.path}, ${destinationResponse.status})`;
+      VALUES (${dst.service.proxy_id}, ${destination.service_id}, ${destination.method || "PUT"}, ${destination.path.split("?")[0]}, ${destinationResponse.status})`;
     return Response.json({
       ok: true,
       source_status: sourceResponse.status,
@@ -266,7 +280,7 @@ export async function POST(req) {
       checksum_verified: false,
     });
   } catch (e) {
-    if (e instanceof RangeError || e?.cause instanceof RangeError) return error(413, "Transfer exceeds the configured size limit");
+    if (exceededLimit || e instanceof RangeError || e?.cause instanceof RangeError) return error(413, "Transfer exceeds the configured size limit");
     return error(e?.name === "AbortError" ? 504 : 502, e?.name === "AbortError" ? "Transfer timed out" : "Provider transfer failed");
   } finally {
     abort.abort();

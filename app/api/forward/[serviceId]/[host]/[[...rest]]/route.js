@@ -7,8 +7,24 @@ export const dynamic = "force-dynamic";
 const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
 const BODY_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const MAX_BODY = 1024 * 1024;
+const DEFAULT_TRANSFER_MAX_BYTES = 1024 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
+const DEFAULT_TRANSFER_TIMEOUT_MS = 10 * 60 * 1000;
+const MAX_TRANSFER_TIMEOUT_MS = 15 * 60 * 1000;
+const TRANSFER_HEADER = "x-token-proxy-transfer";
 
+function transferMaxBytes() {
+  const configured = Number(process.env.TRANSFER_MAX_BYTES);
+  return Number.isSafeInteger(configured) && configured > 0
+    ? Math.min(configured, DEFAULT_TRANSFER_MAX_BYTES)
+    : DEFAULT_TRANSFER_MAX_BYTES;
+}
+function transferTimeoutMs() {
+  const configured = Number(process.env.TRANSFER_TIMEOUT_MS);
+  return Number.isSafeInteger(configured) && configured > 0
+    ? Math.min(configured, MAX_TRANSFER_TIMEOUT_MS)
+    : DEFAULT_TRANSFER_TIMEOUT_MS;
+}
 function err(status, message, headers = {}) {
   return Response.json({ error: message }, { status, headers });
 }
@@ -21,7 +37,8 @@ function validHost(host) {
 }
 function safeResponseHeaders(upstream) {
   const headers = new Headers();
-  for (const name of ["content-type", "cache-control", "etag", "last-modified", "x-github-request-id",
+  for (const name of ["content-type", "content-length", "content-disposition", "cache-control", "etag",
+    "last-modified", "accept-ranges", "content-range", "x-github-request-id",
     "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "x-ratelimit-resource",
     "retry-after", "link", "location"]) {
     const value = upstream.headers.get(name);
@@ -29,12 +46,121 @@ function safeResponseHeaders(upstream) {
   }
   return headers;
 }
+function isGithubDownloadRequest(method, path, accept) {
+  if (method !== "GET" && method !== "HEAD") return false;
+  if (/^\/repos\/[^/]+\/[^/]+\/releases\/assets\/\d+$/.test(path)) {
+    return /application\/octet-stream/i.test(accept || "");
+  }
+  if (/^\/repos\/[^/]+\/[^/]+\/contents\/.+$/.test(path)) {
+    return /application\/vnd\.github\.raw(?:\+json)?/i.test(accept || "");
+  }
+  return /^\/repos\/[^/]+\/[^/]+\/actions\/artifacts\/\d+\/zip$/.test(path) ||
+    /^\/repos\/[^/]+\/[^/]+\/(?:zipball|tarball)(?:\/.*)?$/.test(path);
+}
+function approvedGithubDownloadUrl(location, testOrigin) {
+  let url;
+  try { url = new URL(location); } catch { return null; }
+  if (url.username || url.password || url.hash) return null;
+  // CI may use a local mock origin. It is accepted only when it is exactly the
+  // configured test upstream origin; production always requires HTTPS.
+  if (testOrigin && url.origin === testOrigin) return url;
+  if (url.protocol !== "https:" || url.port && url.port !== "443") return null;
+  const host = url.hostname.toLowerCase();
+  const exactHosts = new Set([
+    "release-assets.githubusercontent.com",
+    "codeload.github.com",
+    "raw.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "objects-origin.githubusercontent.com",
+    "github-releases.githubusercontent.com",
+    "github-registry-files.githubusercontent.com",
+  ]);
+  if (exactHosts.has(host) || /^[a-z0-9-]+\.blob\.core\.windows\.net$/.test(host)) return url;
+  return null;
+}
+function isTextual(contentType) {
+  return /^(text\/|application\/(json|xml|javascript|x-www-form-urlencoded)|.*\+(json|xml))/i.test(contentType || "");
+}
+
+// Count bytes as they pass. This wrapper never buffers the complete body and also
+// enforces the limit when Content-Length is absent or deliberately omitted.
+function limitedStream(source, maxBytes, onLimit, onDone = () => {}) {
+  if (!source) return null;
+  const reader = source.getReader();
+  let total = 0;
+  let finished = false;
+  const done = () => {
+    if (finished) return;
+    finished = true;
+    onDone();
+  };
+  return new ReadableStream({
+    async pull(controller) {
+      try {
+        const { done: ended, value } = await reader.read();
+        if (ended) {
+          done();
+          controller.close();
+          return;
+        }
+        total += value.byteLength;
+        if (total > maxBytes) {
+          onLimit();
+          await reader.cancel("Transfer size limit exceeded").catch(() => {});
+          done();
+          controller.error(new RangeError("Transfer size limit exceeded"));
+          return;
+        }
+        controller.enqueue(value);
+      } catch (error) {
+        done();
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      try { await reader.cancel(reason); } finally { done(); }
+    },
+  });
+}
+
+// Redact a token across chunk boundaries while retaining only a short tail.
+function redactTextStream(source, token) {
+  if (!source || !token) return source;
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let pending = "";
+  const keep = Math.max(0, token.length - 1);
+  return source.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      const decoded = decoder.decode(chunk, { stream: true });
+      const combined = pending + decoded;
+      let splitAt = Math.max(0, combined.length - keep);
+      // Do not cut through a possible token prefix at the chunk boundary.
+      for (let overlap = Math.min(keep, splitAt); overlap > 0; overlap--) {
+        if (token.startsWith(combined.slice(splitAt - overlap, splitAt))) {
+          splitAt -= overlap;
+          break;
+        }
+      }
+      const safe = combined.slice(0, splitAt).split(token).join("[REDACTED]");
+      pending = combined.slice(splitAt);
+      if (safe) controller.enqueue(encoder.encode(safe));
+    },
+    flush(controller) {
+      const rest = (pending + decoder.decode()).split(token).join("[REDACTED]");
+      if (rest) controller.enqueue(encoder.encode(rest));
+    },
+  }));
+}
+
 async function run(req, ctx) {
   const { serviceId, host } = await ctx.params;
   const method = req.method.toUpperCase();
   if (!validId(serviceId) || !validHost(host)) return err(400, "Bad service address");
   if (!METHODS.includes(method)) return err(405, "HTTP method is not supported", { allow: METHODS.join(", ") });
 
+  const transferMode = req.headers.get(TRANSFER_HEADER) === "stream";
+  const maxTransferBytes = transferMaxBytes();
   const auth = req.headers.get("authorization") || "";
   const key = auth.replace(/^Bearer\s+/i, "").trim();
   if (!key) return err(401, "Missing service key");
@@ -51,35 +177,40 @@ async function run(req, ctx) {
   const [allowed] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
   const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\.api\.sanity\.io$/.test(host);
+  const sanityCdnHost = service.automation_template === "sanity" && host === "cdn.sanity.io";
+  const githubUploadHost = service.automation_template === "github" && host === "uploads.github.com";
   // Account-level Sanity tokens may access any project the token permits.
-  // This narrow hostname rule applies only to the built-in Sanity service.
-  if (!allowed && !sanityProjectHost) return err(403, "Host is not allowed for this service");
+  // Asset CDN access is read-only and never receives the Sanity API token.
+  if (!allowed && !sanityProjectHost && !sanityCdnHost && !githubUploadHost) return err(403, "Host is not allowed for this service");
+  if (sanityCdnHost && !["GET", "HEAD"].includes(method)) return err(405, "Sanity CDN access is read-only");
   const allowedHost = allowed?.host || host;
 
   if (!service.is_active) return err(403, "This proxy is switched off by its owner.");
 
-  let body;
-  if (BODY_METHODS.has(method)) {
-    const raw = await req.arrayBuffer();
-    if (raw.byteLength > MAX_BODY) return err(413, "Request too large");
-    body = raw.byteLength ? raw : undefined;
+  const incomingContentLength = req.headers.get("content-length");
+  const contentLength = Number(incomingContentLength);
+  if (BODY_METHODS.has(method) && Number.isSafeInteger(contentLength) && contentLength >= 0) {
+    const limit = transferMode ? maxTransferBytes : MAX_BODY;
+    if (contentLength > limit) return err(413, transferMode ? "Transfer exceeds the configured size limit" : "Request too large");
   }
 
-  const [secret] = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
-    encode(nonce, 'hex') AS nonce, encode(auth_tag, 'hex') AS auth_tag,
-    encode(encrypted_dek, 'hex') AS encrypted_dek, key_version
-    FROM secrets WHERE proxy_id = ${service.proxy_id}`;
-  if (!secret) return err(500, "Token not configured");
-  let token;
-  try {
-    token = openToken({
-      ciphertext: Buffer.from(secret.ciphertext, "hex"),
-      nonce: Buffer.from(secret.nonce, "hex"),
-      authTag: Buffer.from(secret.auth_tag, "hex"),
-      encryptedDek: Buffer.from(secret.encrypted_dek, "hex"),
-      keyVersion: secret.key_version,
-    }, service.proxy_id);
-  } catch { return err(500, "Could not decrypt token"); }
+  let token = null;
+  if (!sanityCdnHost) {
+    const [secret] = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
+      encode(nonce, 'hex') AS nonce, encode(auth_tag, 'hex') AS auth_tag,
+      encode(encrypted_dek, 'hex') AS encrypted_dek, key_version
+      FROM secrets WHERE proxy_id = ${service.proxy_id}`;
+    if (!secret) return err(500, "Token not configured");
+    try {
+      token = openToken({
+        ciphertext: Buffer.from(secret.ciphertext, "hex"),
+        nonce: Buffer.from(secret.nonce, "hex"),
+        authTag: Buffer.from(secret.auth_tag, "hex"),
+        encryptedDek: Buffer.from(secret.encrypted_dek, "hex"),
+        keyVersion: secret.key_version,
+      }, service.proxy_id);
+    } catch { return err(500, "Could not decrypt token"); }
+  }
 
   const params = await ctx.params;
   const segments = Array.isArray(params.rest) ? params.rest : [];
@@ -97,37 +228,111 @@ async function run(req, ctx) {
   } catch { return err(400, "Invalid API target"); }
 
   const headers = new Headers({
-    accept: req.headers.get("accept") || "application/vnd.github+json",
-    authorization: `Bearer ${token}`,
+    accept: req.headers.get("accept") || (sanityCdnHost ? "*/*" : "application/vnd.github+json"),
     "user-agent": "token-proxy-api-forwarder",
   });
+  if (token) headers.set("authorization", `Bearer ${token}`);
   const contentType = req.headers.get("content-type");
-  if (body && contentType) headers.set("content-type", contentType);
+  if (BODY_METHODS.has(method) && contentType) headers.set("content-type", contentType);
+  if (transferMode && BODY_METHODS.has(method) && incomingContentLength !== null) headers.set("content-length", incomingContentLength);
+  if (transferMode) {
+    for (const name of ["content-disposition", "content-range", "content-encoding", "range"]) {
+      const value = req.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+  }
+
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let requestExceededLimit = false;
+  const timer = setTimeout(() => controller.abort(), transferMode ? transferTimeoutMs() : TIMEOUT_MS);
   let upstream;
   try {
+    let body;
+    if (BODY_METHODS.has(method)) {
+      if (transferMode) {
+        body = limitedStream(req.body, maxTransferBytes, () => { requestExceededLimit = true; controller.abort(); });
+      } else {
+        const raw = await req.arrayBuffer();
+        if (raw.byteLength > MAX_BODY) return err(413, "Request too large");
+        body = raw.byteLength ? raw : undefined;
+      }
+    }
     upstream = await fetch(target, {
       method, headers, body, redirect: "manual", signal: controller.signal,
-      ...(body ? { duplex: "half" } : {}),
+      ...(body && typeof body.getReader === "function" ? { duplex: "half" } : {}),
     });
-    const responseHeaders = safeResponseHeaders(upstream);
-    let responseBody = method === "HEAD" || [204, 205, 304].includes(upstream.status) ? null : await upstream.arrayBuffer();
-    const contentTypeOut = upstream.headers.get("content-type") || "";
-    if (responseBody && /^(text\/|application\/(json|xml|javascript)|.*\\+(json|xml))/i.test(contentTypeOut)) {
-      const text = Buffer.from(responseBody).toString("utf8").split(token).join("[REDACTED]");
-      responseBody = Buffer.from(text);
+
+    // Only the documented GitHub binary-download endpoints may trigger an
+    // internal redirect. Never forward the GitHub token to the signed asset URL.
+    if (service.automation_template === "github" && transferMode &&
+        isGithubDownloadRequest(method, path, headers.get("accept")) &&
+        [301, 302, 303, 307, 308].includes(upstream.status)) {
+      let redirects = 0;
+      while ([301, 302, 303, 307, 308].includes(upstream.status) && redirects < 3) {
+        const location = upstream.headers.get("location");
+        const testOrigin = process.env.TEST_UPSTREAM_ORIGIN ? origin : null;
+        const redirectTarget = location && approvedGithubDownloadUrl(location, testOrigin);
+        if (!redirectTarget) break;
+        await upstream.body?.cancel().catch(() => {});
+        const downloadHeaders = new Headers();
+        const accept = req.headers.get("accept");
+        const range = req.headers.get("range");
+        if (accept) downloadHeaders.set("accept", accept);
+        if (range) downloadHeaders.set("range", range);
+        downloadHeaders.set("user-agent", "token-proxy-api-forwarder");
+        upstream = await fetch(redirectTarget, {
+          method,
+          headers: downloadHeaders,
+          redirect: "manual",
+          signal: controller.signal,
+        });
+        redirects++;
+      }
     }
+    const responseHeaders = safeResponseHeaders(upstream);
+    if (transferMode && isTextual(upstream.headers.get("content-type"))) responseHeaders.delete("content-length");
+    if (transferMode && upstream.headers.has("content-length")) {
+      const upstreamLength = Number(upstream.headers.get("content-length"));
+      if (Number.isFinite(upstreamLength) && upstreamLength > maxTransferBytes) {
+        await upstream.body?.cancel().catch(() => {});
+        clearTimeout(timer);
+        return err(413, "Upstream response exceeds the configured transfer size limit");
+      }
+    }
+
+    const noBody = method === "HEAD" || [204, 205, 304].includes(upstream.status);
+    let responseBody = null;
+    if (!noBody && upstream.body) {
+      if (transferMode) {
+        let stream = upstream.body;
+        if (isTextual(upstream.headers.get("content-type"))) stream = redactTextStream(stream, token);
+        responseBody = limitedStream(stream, maxTransferBytes, () => controller.abort(), () => clearTimeout(timer));
+      } else {
+        const responseBytes = await upstream.arrayBuffer();
+        if (isTextual(upstream.headers.get("content-type")) && token) {
+          const redacted = Buffer.from(responseBytes).toString("utf8").split(token).join("[REDACTED]");
+          responseBody = Buffer.from(redacted);
+        } else {
+          responseBody = responseBytes;
+        }
+        clearTimeout(timer);
+      }
+    } else {
+      clearTimeout(timer);
+    }
+
     await sql`INSERT INTO request_logs (proxy_id, service_id, method, path, status)
       VALUES (${service.proxy_id}, ${serviceId}, ${method}, ${path + new URL(req.url).search}, ${upstream.status})`;
     await sql`UPDATE service_keys SET last_used_at = now() WHERE id = ${matchedKeyId}`;
     return new Response(responseBody, { status: upstream.status, headers: responseHeaders });
   } catch (error) {
+    clearTimeout(timer);
     console.error("API forwarding error:", error?.message || error);
+    if (requestExceededLimit || error instanceof RangeError || error?.cause instanceof RangeError) return err(413, "Transfer exceeds the configured size limit");
     return err(error?.name === "AbortError" ? 504 : 502,
       error?.name === "AbortError" ? "Upstream API request timed out" : "Upstream API request failed");
   } finally {
-    clearTimeout(timer);
+    if (!upstream?.body || upstream.body.locked === false && !transferMode) clearTimeout(timer);
   }
 }
 
