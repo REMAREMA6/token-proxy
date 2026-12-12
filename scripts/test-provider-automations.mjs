@@ -265,23 +265,23 @@ assert.equal(JSON.parse(mcpSanityResult.result.content[0].text).exit_code,0);
 // Command file returns include the complete workspace and scrub the provider token.
 const directCommandFiles=await command(sanity,"api.sanity.io","node",["-e","require('fs').mkdirSync('.git',{recursive:true});require('fs').writeFileSync('.git/config','url=https://'+process.env.TOKEN+'@github.com/example/repo.git\\n');require('fs').writeFileSync('artifact.txt','returned-file-ok')"],sanityAccess.key,true);
 assert.equal(directCommandFiles.status,200,await directCommandFiles.clone().text());
-assert.match(directCommandFiles.headers.get("content-type")||"",/application\\/gzip/);
+assert.match(directCommandFiles.headers.get("content-type")||"",/application\/gzip/);
 const directArchive=Buffer.from(await directCommandFiles.arrayBuffer());
 assert.ok(directArchive.byteLength>0);
 const archivePath="/tmp/token-proxy-command-files.tar.gz";
 require("node:fs").writeFileSync(archivePath,directArchive);
 const archiveList=execFileSync("tar",["-tzf",archivePath],{encoding:"utf8"});
-assert.match(archiveList,/artifact\\.txt/);
+assert.match(archiveList,/artifact\.txt/);
 const archivedGitConfig=execFileSync("tar",["-xOzf",archivePath,"./.git/config"],{encoding:"utf8"});
 assert.doesNotMatch(archivedGitConfig,fixture.token,"returned .git/config must not contain the provider token");
-assert.match(archivedGitConfig,/\\[REDACTED\\]/);
+assert.match(archivedGitConfig,/\[REDACTED\]/);
 
 const mcpCommandFiles=await mcpCommand(sanity,"api.sanity.io","node",["-e","require('fs').writeFileSync('mcp-artifact.txt','mcp-file-ok')"],sanityAccess.key,true);
 assert.equal(mcpCommandFiles.status,200);
 const mcpCommandFilesJson=await mcpCommandFiles.json();
 assert.equal(mcpCommandFilesJson.result.isError,false,JSON.stringify(mcpCommandFilesJson));
 const mcpCommandFilesText=mcpCommandFilesJson.result.content[0].text;
-const mcpDownloadUrl=mcpCommandFilesText.match(/https?:\\/\\/[^\\s]+/)?.[0];
+const mcpDownloadUrl=mcpCommandFilesText.match(/https?:\/\/[^\s]+/)?.[0];
 assert.ok(mcpDownloadUrl,"MCP command response must return a download link");
 const mcpArchiveResponse=await fetch(mcpDownloadUrl);
 assert.equal(mcpArchiveResponse.status,200);
