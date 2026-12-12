@@ -164,9 +164,9 @@ const mcpReleaseDownload = await fetch(base + "/api/mcp", {
 assert.equal(mcpReleaseDownload.status, 200, await mcpReleaseDownload.clone().text());
 const mcpReleaseDownloadPayload = await mcpReleaseDownload.json();
 assert.equal(mcpReleaseDownloadPayload.result.isError, false, JSON.stringify(mcpReleaseDownloadPayload));
-const mcpReleaseDownloadUrl = mcpReleaseDownloadPayload.result.content[0].text.match(/https?:\\/\\/[^\\s]+/)?.[0];
+const mcpReleaseDownloadUrl = mcpReleaseDownloadPayload.result.content[0].text.match(/https?:\/\/[^\s]+/)?.[0];
 assert.ok(mcpReleaseDownloadUrl, JSON.stringify(mcpReleaseDownloadPayload));
-assert.match(mcpReleaseDownloadPayload.result.content[0].text,/bytes 0-524287\\//);
+assert.match(mcpReleaseDownloadPayload.result.content[0].text,/bytes 0-524287\//);
 const mcpReleaseFile = await fetch(mcpReleaseDownloadUrl);
 assert.equal(mcpReleaseFile.status, 200);
 const mcpReleaseBytes = Buffer.from(await mcpReleaseFile.arrayBuffer());
