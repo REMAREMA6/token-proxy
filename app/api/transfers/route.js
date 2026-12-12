@@ -197,7 +197,7 @@ export async function POST(req) {
   try {
     const sourcePath = source.path.split("?")[0];
     let sourceAccept = "*/*";
-    if (source.service.automation_template === "github") {
+    if (src.service.automation_template === "github") {
       sourceAccept = sourcePath.includes("/releases/assets/")
         ? "application/octet-stream"
         : sourcePath.includes("/contents/")
@@ -206,7 +206,7 @@ export async function POST(req) {
     const sourceHeaders = new Headers({ accept: sourceAccept, "accept-encoding": "identity", "user-agent": "token-proxy-transfer" });
     if (src.token) sourceHeaders.set("authorization", `Bearer ${src.token}`);
     sourceResponse = await fetch(sourceUrl, { method: "GET", headers: sourceHeaders, redirect: "manual", signal: abort.signal });
-    if (source.service.automation_template === "github" && [301, 302, 303, 307, 308].includes(sourceResponse.status)) {
+    if (src.service.automation_template === "github" && [301, 302, 303, 307, 308].includes(sourceResponse.status)) {
       let hops = 0;
       while ([301, 302, 303, 307, 308].includes(sourceResponse.status) && hops < 3) {
         const location = sourceResponse.headers.get("location");
