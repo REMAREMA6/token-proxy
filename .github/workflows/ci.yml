@@ -1,5 +1,6 @@
 name: CI
 on:
+  workflow_dispatch:
   push:
     branches: [main, work/services-data-model, work/service-request-route, work/direct-services, work/github-automation-service, work/ai-helper, work/per-user-ai-provider-support, work/sanity-cloudflare-automation]
   pull_request:
