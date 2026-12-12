@@ -120,24 +120,6 @@ function validContentRange(value, byteLength) {
   return Number.isSafeInteger(start) && Number.isSafeInteger(end) && end >= start && end - start + 1 === byteLength;
 }
 
-async function readBoundedBinary(response) {
-  if (!response.body) return Buffer.alloc(0);
-  const reader = response.body.getReader();
-  const chunks = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_MCP_BINARY_BYTES) {
-      await reader.cancel("MCP binary response limit exceeded").catch(() => {});
-      return null;
-    }
-    chunks.push(Buffer.from(value));
-  }
-  return Buffer.concat(chunks, total);
-}
-
 async function readBoundedRequest(req) {
   if (!req.body) return "";
   const reader = req.body.getReader();
