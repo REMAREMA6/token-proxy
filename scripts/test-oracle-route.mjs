@@ -3,6 +3,8 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac, createPublicKey, generateKeyPairSync, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { sealToken } from "../lib/crypto.js";
 
 const base = "http://127.0.0.1:3000";
 const userId = "00000000-0000-4000-8000-000000000001";
@@ -36,10 +38,15 @@ async function createOracleService(proxyId) {
 }
 
 // A proxy holding a real-format Oracle credential (config preview + private key).
-const proxyResponse = await request("/api/proxies", { method: "POST", body: JSON.stringify({ name: "Oracle test key", value: saved }) });
-assert.ok([200, 201].includes(proxyResponse.status), await proxyResponse.clone().text());
-const proxyId = (await proxyResponse.json()).id;
-assert.ok(proxyId, "proxy creation must return the new proxy id");
+// Inserted directly, like the shared fixture: the CI database keeps the legacy proxies
+// table, which has no id default.
+const proxyId = "00000000-0000-4000-8000-000000000145";
+const psql = (query) => execFileSync("psql", [process.env.TEST_DATABASE_URL, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-c", query], { encoding: "utf8" }).trim();
+const sealed = sealToken(saved, proxyId);
+const hex = (bytes) => Buffer.from(bytes).toString("hex");
+psql(`INSERT INTO proxies(id,user_id,name,host,is_active) VALUES ('${proxyId}','${userId}','Oracle test key',NULL,true) ON CONFLICT (id) DO NOTHING`);
+psql(`DELETE FROM secrets WHERE proxy_id='${proxyId}'`);
+psql(`INSERT INTO secrets(proxy_id,ciphertext,nonce,auth_tag,encrypted_dek,key_version) VALUES ('${proxyId}',decode('${hex(sealed.ciphertext)}','hex'),decode('${hex(sealed.nonce)}','hex'),decode('${hex(sealed.authTag)}','hex'),decode('${hex(sealed.encryptedDek)}','hex'),${sealed.keyVersion})`);
 
 const { service, skill, key } = await createOracleService(proxyId);
 assert.match(skill, /name: oracle-automation/);
