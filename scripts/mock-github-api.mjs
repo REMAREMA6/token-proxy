@@ -11,6 +11,7 @@ const server=createServer(async(req,res)=>{
  }
  const body=Buffer.concat(chunks).toString("utf8");
  res.setHeader("content-type","application/json; charset=utf-8");
+ if(req.url.startsWith("/20160918/")){res.statusCode=200;res.end(JSON.stringify({method:req.method,url:req.url,body,headers:{authorization:req.headers.authorization||null,date:req.headers.date||null,host:req.headers.host||null,"content-length":req.headers["content-length"]||null,"content-type":req.headers["content-type"]||null,"x-content-sha256":req.headers["x-content-sha256"]||null}}));return;}
  if(req.url==="/user"){res.statusCode=401;res.end(JSON.stringify({message:"Bad credentials"}));return;}
  if(req.url==="/stream/upload"&&req.method==="PUT"){res.statusCode=200;res.end(JSON.stringify({received_bytes:Buffer.byteLength(body),content_type:req.headers["content-type"]||null,content_length:req.headers["content-length"]||null}));return;}
  if(req.url==="/stream/chunk-upload"&&req.method==="PUT"){res.statusCode=200;res.end(JSON.stringify({received_bytes:Buffer.byteLength(body),content_range:req.headers["content-range"]||null,content_type:req.headers["content-type"]||null}));return;}

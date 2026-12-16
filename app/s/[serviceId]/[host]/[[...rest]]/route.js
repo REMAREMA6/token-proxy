@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { openToken } from "@/lib/crypto";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
 import { runCommand, validateCommandRequest } from "@/lib/command-runner";
+import { isOracleHost } from "@/lib/oracle";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,9 +49,11 @@ async function run(req, ctx) {
   const [allowed] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
   const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\.api\.sanity\.io$/.test(host);
+  // Oracle Cloud endpoints are regional (<service>.<region>.oraclecloud.com).
+  const oracleHost = service.automation_template === "oracle" && isOracleHost(host);
   // Account-level Sanity tokens may access any project the token permits.
-  // This narrow hostname rule applies only to the built-in Sanity service.
-  if (!allowed && !sanityProjectHost) return err(403, "Host is not allowed for this service");
+  // These narrow hostname rules apply only to the built-in Sanity and Oracle services.
+  if (!allowed && !sanityProjectHost && !oracleHost) return err(403, "Host is not allowed for this service");
   const allowedHost = allowed?.host || host;
 
   if (!service.is_active) return err(403, "This proxy is switched off by its owner.");
@@ -84,7 +87,7 @@ async function run(req, ctx) {
 
   let result;
   try {
-    result = await runCommand({ ...body, token, host: allowedHost });
+    result = await runCommand({ ...body, token, host: allowedHost, template: service.automation_template });
   } catch (error) {
     console.error("command proxy error:", error?.message || error);
     await log(service.proxy_id, serviceId, body.command, 500);

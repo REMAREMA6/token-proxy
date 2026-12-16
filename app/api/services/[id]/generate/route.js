@@ -3,7 +3,7 @@ import { currentUser, clearSessionCookie } from "@/lib/auth";
 import { generateProxyKey, hashProxyKey, keyPrefix } from "@/lib/proxykey";
 import { hex } from "@/lib/crypto";
 import { publicOrigin } from "@/lib/origin";
-import { buildServiceSkill, buildGitHubAutomationSkill, buildSanityAutomationSkill, buildCloudflareAutomationSkill } from "@/lib/service-skill";
+import { buildServiceSkill, buildGitHubAutomationSkill, buildSanityAutomationSkill, buildCloudflareAutomationSkill, buildOracleAutomationSkill } from "@/lib/service-skill";
 export const runtime = "nodejs";
 export async function POST(req,ctx) {
   const uid=await currentUser(); if(!uid){await clearSessionCookie();return Response.json({error:"Session expired. Please log in again."},{status:401});}
@@ -17,6 +17,7 @@ export async function POST(req,ctx) {
   if(service.automation_template==="github"&&(service.type!=="automation"||service.hosts.length!==1||service.hosts[0]!=="api.github.com"))return Response.json({error:"The built-in GitHub automation configuration is invalid. Contact support."},{status:409});
   if(service.automation_template==="sanity"&&(service.type!=="automation"||service.hosts.length!==1||service.hosts[0]!=="api.sanity.io"))return Response.json({error:"The built-in Sanity automation configuration is invalid. Contact support."},{status:409});
   if(service.automation_template==="cloudflare"&&(service.type!=="automation"||service.hosts.length!==1||service.hosts[0]!=="api.cloudflare.com"))return Response.json({error:"The built-in Cloudflare automation configuration is invalid. Contact support."},{status:409});
+  if(service.automation_template==="oracle"&&(service.type!=="automation"||service.hosts.length!==1||service.hosts[0]!=="oraclecloud.com"))return Response.json({error:"The built-in Oracle automation configuration is invalid. Contact support."},{status:409});
   const key=generateProxyKey();
   await sql`UPDATE service_keys SET revoked_at=now() WHERE service_id=${id} AND revoked_at IS NULL`;
   const [rotated]=await sql`INSERT INTO service_keys(service_id,key_hash,key_prefix) VALUES(${id},${hex(hashProxyKey(key))}::bytea,${keyPrefix(key)}) RETURNING id`;
@@ -28,7 +29,9 @@ export async function POST(req,ctx) {
       ? buildSanityAutomationSkill({service,baseUrl,key})
       : service.automation_template==="cloudflare"
         ? buildCloudflareAutomationSkill({service,baseUrl,key})
-        : buildServiceSkill({service,baseUrl,key});
-  const filename=`${service.automation_template==="github"?"github-automation":service.automation_template==="sanity"?"sanity-automation":service.automation_template==="cloudflare"?"cloudflare-automation":service.name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"service"}-SKILL.md`;
+        : service.automation_template==="oracle"
+          ? buildOracleAutomationSkill({service,baseUrl,key})
+          : buildServiceSkill({service,baseUrl,key});
+  const filename=`${service.automation_template==="github"?"github-automation":service.automation_template==="sanity"?"sanity-automation":service.automation_template==="cloudflare"?"cloudflare-automation":service.automation_template==="oracle"?"oracle-automation":service.name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"service"}-SKILL.md`;
   return new Response(skill,{status:200,headers:{"content-type":"text/markdown; charset=utf-8","content-disposition":`attachment; filename="${filename}"`,"cache-control":"no-store, private","pragma":"no-cache"}});
 }

@@ -27,7 +27,7 @@ export async function POST(req) {
   if (Object.keys(body).some((key) => !allowedFields.includes(key))) return Response.json({ error: "Unexpected field." }, { status: 400 });
   if (typeof body.proxy_id !== "string" || (body.user_instructions != null && typeof body.user_instructions !== "string") || (body.extra_info != null && typeof body.extra_info !== "string")) return Response.json({ error: "Invalid field type." }, { status: 400 });
   const template = body.template == null ? "custom" : body.template;
-  if (!["custom", "github", "sanity", "cloudflare"].includes(template)) return Response.json({ error: "Invalid automation template." }, { status: 400 });
+  if (!["custom", "github", "sanity", "cloudflare", "oracle"].includes(template)) return Response.json({ error: "Invalid automation template." }, { status: 400 });
   const builtIn = template !== "custom";
   if (builtIn && body.type != null && body.type !== "automation") return Response.json({ error: "Built-in provider services must be automation services." }, { status: 400 });
   if (builtIn && Object.keys(body).some((key) => !["proxy_id", "type", "template"].includes(key))) return Response.json({ error: "Built-in provider automation settings are fixed." }, { status: 400 });
@@ -38,6 +38,10 @@ export async function POST(req) {
     name = "GitHub automation"; hosts = ["api.github.com"]; type = "automation";
   } else if (template === "cloudflare") {
     name = "Cloudflare automation"; hosts = ["api.cloudflare.com"]; type = "automation";
+  } else if (template === "oracle") {
+    // OCI endpoints are regional (<service>.<region>.oraclecloud.com). The routes apply
+    // an Oracle-template-only rule that accepts any *.oraclecloud.com host.
+    name = "Oracle automation"; hosts = ["oraclecloud.com"]; type = "automation";
   } else if (template === "sanity") {
     name = "Sanity automation";
     // Project content APIs use <project-id>.api.sanity.io. The route applies
