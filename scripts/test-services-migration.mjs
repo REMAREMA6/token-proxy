@@ -167,6 +167,15 @@ writeFileSync("/tmp/token-proxy-service-route-fixture.json",JSON.stringify({
 }),{mode:0o600});
 console.log("SERVICE_ROUTE_FIXTURE_READY: two services share one proxy and have distinct host allowlists and keys.");
 
+// Every start re-runs all migrations. With an Oracle service present, that must still succeed
+// (migration 005 once narrowed the template list and stopped the server from starting).
+const templateBefore=psql(["-qAt","-c",`SELECT automation_template FROM services WHERE id='${serviceB}'`]).trim();
+run(`UPDATE services SET automation_template='oracle' WHERE id='${serviceB}'`);
+for (const file of ["001_services","002_automation_template","003_user_ai_providers","005_provider_automation_templates","006_oracle_automation_template"]) psql(["-q","-f",`scripts/migrations/${file}.sql`]);
+assert.equal(psql(["-qAt","-c",`SELECT automation_template FROM services WHERE id='${serviceB}'`]).trim(),"oracle");
+run(`UPDATE services SET automation_template='${templateBefore}' WHERE id='${serviceB}'`);
+console.log("PASS: re-running every migration on start works while an Oracle service exists.");
+
 // Verify user credentials are separately encrypted and cannot be moved between accounts.
 const aliceKey=sealUserSecret("synthetic-alice-key","00000000-0000-4000-8000-000000000001");
 const bobKey=sealUserSecret("synthetic-bob-key","00000000-0000-4000-8000-000000000002");
