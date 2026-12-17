@@ -94,6 +94,43 @@ test("five tokens can be added with only a name and value",async({page},testInfo
   await expect(page.getByRole("switch",{name:`${name} access`})).toHaveAttribute("aria-checked","true");
  }
 });
+test("an Oracle Cloud key is added by uploading the private key and pasting the config",async({page},testInfo)=>{
+ const {generateKeyPairSync,createPublicKey,createHash}=require("node:crypto");
+ const {privateKey}=generateKeyPairSync("rsa",{modulusLength:2048});
+ const pem=privateKey.export({type:"pkcs8",format:"pem"});
+ const publicPem=createPublicKey(privateKey).export({type:"spki",format:"pem"});
+ const fingerprint=createHash("md5").update(createPublicKey(privateKey).export({type:"spki",format:"der"})).digest("hex").match(/../g).join(":");
+ const config="[DEFAULT]\nuser=ocid1.user.oc1..aaaaaaaauitest\nfingerprint="+fingerprint+"\ntenancy=ocid1.tenancy.oc1..aaaaaaaauitest\nregion=us-ashburn-1\nkey_file=<path to your private keyfile> # TODO";
+ await addFixtureSession(page);
+ await page.goto("/new");
+ await page.getByLabel("Token name").fill("Oracle "+testInfo.project.name);
+ await page.getByRole("button",{name:"Oracle Cloud key"}).click();
+ // The public key is refused with a clear message.
+ await page.getByLabel(/Private key file/).setInputFiles({name:"oci_api_key_public.pem",mimeType:"application/x-pem-file",buffer:Buffer.from(publicPem)});
+ await expect(page.locator(".error-text")).toContainText("This is the public key");
+ await page.getByLabel(/Private key file/).setInputFiles({name:"oci_api_key.pem",mimeType:"application/x-pem-file",buffer:Buffer.from(pem)});
+ await expect(page.getByText("Ready: oci_api_key.pem")).toBeVisible();
+ // Missing config fields are reported before anything is sent.
+ await page.getByLabel("Configuration file preview").fill("user=ocid1.user.oc1..aaaaaaaauitest");
+ await page.getByRole("button",{name:"Add token"}).click();
+ await expect(page.locator(".error-text")).toContainText("missing fingerprint=");
+ await page.getByLabel("Configuration file preview").fill(config);
+ const [response]=await Promise.all([
+  page.waitForResponse(r=>r.url().endsWith("/api/proxies")&&r.request().method()==="POST"),
+  page.getByRole("button",{name:"Add token"}).click()
+ ]);
+ expect(response.status()).toBe(200);
+ const sent=response.request().postDataJSON();
+ expect(sent.value).toContain("tenancy=ocid1.tenancy.oc1..aaaaaaaauitest");
+ expect(sent.value).toContain("-----BEGIN PRIVATE KEY-----");
+ await expect(page.getByRole("heading",{name:"Your token is secure."})).toBeVisible();
+ await captureAndValidate(page,"oracle-key-added-"+testInfo.project.name);
+ // The server checks the key too.
+ const broken=await page.request.post("/api/proxies",{data:{name:"Broken Oracle key",value:config.replace(/tenancy=.*\n/,"")+"\n"+pem}});
+ expect(broken.status()).toBe(400);
+ expect((await broken.json()).error).toMatch(/^Oracle key: /);
+});
+
 test("direct service list and create form render",async({page},testInfo)=>{
  await addFixtureSession(page);
  await page.goto("/services");

@@ -93,6 +93,8 @@ jobs:
         run: npm run build
       - name: Run migration preservation and rerun tests
         run: node scripts/test-services-migration.mjs
+      - name: Oracle automation unit tests (credential parsing, signing, CLI environment)
+        run: node scripts/test-oracle-automation.mjs
       - name: Start app against isolated migrated database and test legacy /p route
         run: |
           node scripts/mock-github-api.mjs > /tmp/token-proxy-mock-github.log 2>&1 &
@@ -140,6 +142,12 @@ jobs:
           fi
           if ! node scripts/test-provider-automations.mjs; then
             echo "Sanity/Cloudflare automation acceptance test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            cat /tmp/token-proxy-mock-github.log
+            exit 1
+          fi
+          if ! node scripts/test-oracle-route.mjs; then
+            echo "Oracle automation route test failed; server log follows:"
             cat /tmp/token-proxy-next.log
             cat /tmp/token-proxy-mock-github.log
             exit 1

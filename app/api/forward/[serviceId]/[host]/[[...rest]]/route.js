@@ -1,6 +1,7 @@
 import { sql } from "@/lib/db";
 import { openToken } from "@/lib/crypto";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
+import { OracleCredentialError, isOracleHost, parseOracleCredential, signOracleRequest } from "@/lib/oracle";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -179,9 +180,13 @@ async function run(req, ctx) {
   const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\.api\.sanity\.io$/.test(host);
   const sanityCdnHost = service.automation_template === "sanity" && host === "cdn.sanity.io";
   const githubUploadHost = service.automation_template === "github" && host === "uploads.github.com";
+  const oracle = service.automation_template === "oracle";
+  const oracleHost = oracle && isOracleHost(host);
   // Account-level Sanity tokens may access any project the token permits.
   // Asset CDN access is read-only and never receives the Sanity API token.
-  if (!allowed && !sanityProjectHost && !sanityCdnHost && !githubUploadHost) return err(403, "Host is not allowed for this service");
+  // Oracle Cloud endpoints are regional: any *.oraclecloud.com host is accepted.
+  if (!allowed && !sanityProjectHost && !sanityCdnHost && !githubUploadHost && !oracleHost) return err(403, "Host is not allowed for this service");
+  if (oracle && transferMode) return err(400, "Streaming transfer mode is not supported by the Oracle automation service. Send the request without x-token-proxy-transfer (1 MiB body limit), or use the oci CLI in command mode.");
   if (sanityCdnHost && !["GET", "HEAD"].includes(method)) return err(405, "Sanity CDN access is read-only");
   const allowedHost = allowed?.host || host;
 
@@ -211,6 +216,14 @@ async function run(req, ctx) {
       }, service.proxy_id);
     } catch { return err(500, "Could not decrypt token"); }
   }
+  let oracleCredential = null;
+  if (oracle) {
+    try { oracleCredential = parseOracleCredential(token); }
+    catch (error) {
+      if (error instanceof OracleCredentialError) return err(400, "Oracle credential is not valid: " + error.message);
+      throw error;
+    }
+  }
 
   const params = await ctx.params;
   const segments = Array.isArray(params.rest) ? params.rest : [];
@@ -228,10 +241,11 @@ async function run(req, ctx) {
   } catch { return err(400, "Invalid API target"); }
 
   const headers = new Headers({
-    accept: req.headers.get("accept") || (sanityCdnHost ? "*/*" : "application/vnd.github+json"),
+    accept: req.headers.get("accept") || (sanityCdnHost ? "*/*" : oracle ? "application/json" : "application/vnd.github+json"),
     "user-agent": "token-proxy-api-forwarder",
   });
-  if (token) headers.set("authorization", `Bearer ${token}`);
+  // Oracle requests are signed below, once the body is known; they never carry a bearer token.
+  if (token && !oracle) headers.set("authorization", `Bearer ${token}`);
   const contentType = req.headers.get("content-type");
   if (BODY_METHODS.has(method) && contentType) headers.set("content-type", contentType);
   if (transferMode && BODY_METHODS.has(method) && incomingContentLength !== null) headers.set("content-length", incomingContentLength);
@@ -257,6 +271,7 @@ async function run(req, ctx) {
         body = raw.byteLength ? raw : undefined;
       }
     }
+    if (oracleCredential) signOracleRequest({ method, url: target, headers, body, credential: oracleCredential });
     upstream = await fetch(target, {
       method, headers, body, redirect: "manual", signal: controller.signal,
       ...(body && typeof body.getReader === "function" ? { duplex: "half" } : {}),
