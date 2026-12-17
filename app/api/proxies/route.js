@@ -1,6 +1,7 @@
 import { sql } from "@/lib/db";
 import { currentUser, clearSessionCookie } from "@/lib/auth";
 import { sealToken, hex } from "@/lib/crypto";
+import { OracleCredentialError, parseOracleCredential } from "@/lib/oracle";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -50,6 +51,15 @@ export async function POST(req) {
 
   if (!name) return Response.json({ error: "Name is required" }, { status: 400 });
   if (!value) return Response.json({ error: "Token value is required" }, { status: 400 });
+  // An Oracle Cloud key (config preview + private key) is checked before it is stored,
+  // so a missing field or a wrong file is reported now, not on the first request.
+  if (/-----BEGIN (?:RSA |ENCRYPTED )?PRIVATE KEY-----/.test(value)) {
+    try { parseOracleCredential(value); }
+    catch (error) {
+      if (error instanceof OracleCredentialError) return Response.json({ error: "Oracle key: " + error.message }, { status: 400 });
+      throw error;
+    }
+  }
 
   let proxy;
   try {

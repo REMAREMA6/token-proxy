@@ -26,7 +26,14 @@ One text value, made of two parts:
 
 2. The **private key** file (`-----BEGIN PRIVATE KEY----- … -----END PRIVATE KEY-----`), pasted below it.
 
-The token field is a single-line input that removes newlines. The parser still works, because
+**How the owner adds it (2026-12-17, owner's choice: "upload and then paste"):** Add token →
+**Oracle Cloud key** → upload the private key file (`.pem`) and paste the configuration file
+preview into the text box. The page joins the two (config, blank line, key) and sends them as the
+token value. The page refuses the public key file and reports missing `user/fingerprint/tenancy/region`
+lines before sending; the server (`/api/proxies`) parses any value that contains a private key and
+returns `400 Oracle key: …` if it is incomplete, so mistakes show up when saving, not on first use.
+
+If the text is pasted into the ordinary single-line token field instead, newlines are removed. The parser still works, because
 the known `name=` keys separate the values and the PEM markers find the key. `key_file` is ignored.
 An encrypted key works if `pass_phrase=` is added.
 
