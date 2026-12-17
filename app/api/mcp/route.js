@@ -76,7 +76,11 @@ function validPath(path) {
   } catch {
     return false;
   }
-  if (decoded.includes("..") || /^\/*https?:/i.test(decoded)) return false;
+  if (/^\/*https?:/i.test(decoded)) return false;
+  // Block "." and ".." as path steps only. Query values may contain dots:
+  // every Oracle Cloud ID (ocid1.tenancy.oc1..aaaa) has "..".
+  const pathPart = decoded.split("?")[0];
+  if (pathPart.split("/").some((segment) => segment === "." || segment === "..")) return false;
   return true;
 }
 
