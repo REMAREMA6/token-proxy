@@ -81,6 +81,16 @@ assert.equal(postEcho.body, postBody);
 assert.equal(postEcho.headers["x-content-sha256"], createHash("sha256").update(postBody).digest("base64"));
 checkSignature(postEcho, "POST", ["date", "(request-target)", "host", "content-length", "content-type", "x-content-sha256"]);
 
+// The MCP tool accepts Oracle IDs (which contain "..") in the query, but not ".." as a path step.
+const mcpApi = (path) => fetch(base + "/api/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "proxy_request", arguments: { mode: "api", service_id: service.id, service_key: key, host, method: "GET", path } } }) }).then((r) => r.json());
+const mcpList = await mcpApi("/20160918/instances?compartmentId=" + tenancy);
+assert.ok(!mcpList.result?.isError, JSON.stringify(mcpList));
+assert.match(JSON.stringify(mcpList), /Signature version/);
+for (const bad of ["/20160918/../user", "/20160918/%2e%2e/user", "/./x"]) {
+  const refused = await mcpApi(bad);
+  assert.ok(refused.result?.isError && /Bad path/.test(JSON.stringify(refused)), bad + " must be refused");
+}
+
 const stream = await api("/20160918/instances", { headers: { "x-token-proxy-transfer": "stream" } });
 assert.equal(stream.status, 400);
 assert.match((await stream.json()).error, /not supported by the Oracle automation service/);
