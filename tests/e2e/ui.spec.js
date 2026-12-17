@@ -107,13 +107,13 @@ test("an Oracle Cloud key is added by uploading the private key and pasting the 
  await page.getByRole("button",{name:"Oracle Cloud key"}).click();
  // The public key is refused with a clear message.
  await page.getByLabel(/Private key file/).setInputFiles({name:"oci_api_key_public.pem",mimeType:"application/x-pem-file",buffer:Buffer.from(publicPem)});
- await expect(page.getByRole("alert")).toContainText("This is the public key");
+ await expect(page.locator(".error-text")).toContainText("This is the public key");
  await page.getByLabel(/Private key file/).setInputFiles({name:"oci_api_key.pem",mimeType:"application/x-pem-file",buffer:Buffer.from(pem)});
  await expect(page.getByText("Ready: oci_api_key.pem")).toBeVisible();
  // Missing config fields are reported before anything is sent.
  await page.getByLabel("Configuration file preview").fill("user=ocid1.user.oc1..aaaaaaaauitest");
  await page.getByRole("button",{name:"Add token"}).click();
- await expect(page.getByRole("alert")).toContainText("missing fingerprint=");
+ await expect(page.locator(".error-text")).toContainText("missing fingerprint=");
  await page.getByLabel("Configuration file preview").fill(config);
  const [response]=await Promise.all([
   page.waitForResponse(r=>r.url().endsWith("/api/proxies")&&r.request().method()==="POST"),
