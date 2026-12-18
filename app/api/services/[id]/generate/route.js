@@ -36,6 +36,6 @@ export async function POST(req,ctx) {
           : service.automation_template==="ssh"
             ? buildSshAutomationSkill({service,baseUrl,key})
             : buildServiceSkill({service,baseUrl,key});
-  const filename=`${service.automation_template==="github"?"github-automation":service.automation_template==="sanity"?"sanity-automation":service.automation_template==="cloudflare"?"cloudflare-automation":service.automation_template==="oracle"?"oracle-automation":service.automation_template==="ssh"?"ssh-automation":service.name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"service"}-SKILL.md`;
+  const filename=`${service.automation_template==="github"?"github-automation":service.automation_template==="sanity"?"sanity-automation":service.automation_template==="cloudflare"?"cloudflare-automation":service.automation_template==="oracle"?"oracle-automation":service.name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"service"}-SKILL.md`;
   return new Response(skill,{status:200,headers:{"content-type":"text/markdown; charset=utf-8","content-disposition":`attachment; filename="${filename}"`,"cache-control":"no-store, private","pragma":"no-cache"}});
 }
