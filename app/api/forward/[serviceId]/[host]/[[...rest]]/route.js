@@ -175,6 +175,7 @@ async function run(req, ctx) {
   const [service] = await sql`SELECT s.id AS service_id, s.proxy_id, s.automation_template, p.is_active
     FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = ${serviceId}`;
   if (!service) return err(404, "Service not found");
+  if (service.automation_template === "ssh") return err(400, "The SSH automation service only runs ssh commands. Use command mode.");
   const [allowed] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
   const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\.api\.sanity\.io$/.test(host);
