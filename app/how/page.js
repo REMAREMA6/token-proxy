@@ -36,7 +36,7 @@ export default async function How() {
   <section className="card how-card">
    <div className="card-head"><h2>Direct and automation services</h2></div>
    <div className="card-body">
-    <p>A direct service gives an agent access to the API hosts you list. An automation service works the same way, with extra task instructions. The built-in GitHub automation is a fixed service for <code>api.github.com</code>; its access instructions and host are not editable. You can also create your own automation service.</p>
+    <p>A direct service gives an agent access to the API hosts you list. An automation service works the same way, with extra task instructions. Built-in provider automations are fixed templates: GitHub, Sanity, Cloudflare, Oracle and SSH keep their provider-specific access, while Gemini, Groq, Kilo Code and NVIDIA are API-only services with fixed hosts. Their instructions and hosts are not editable. You can also create your own automation service.</p>
    </div>
   </section>
   <section className="card how-card">

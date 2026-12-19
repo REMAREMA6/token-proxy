@@ -11,6 +11,52 @@ const server=createServer(async(req,res)=>{
  }
  const body=Buffer.concat(chunks).toString("utf8");
  res.setHeader("content-type","application/json; charset=utf-8");
+ const pathname=req.url.split("?")[0];
+ const providerPaths=new Set([
+  "/v1beta/interactions","/v1beta/models",
+  "/openai/v1/chat/completions","/openai/v1/models","/openai/v1/responses",
+  "/api/v1/chat/completions","/api/v1/models",
+  "/v1/chat/completions","/v1/models",
+ ]);
+ if(providerPaths.has(pathname)||pathname.startsWith("/v1beta/models/")){
+  res.statusCode=200;
+  res.end(JSON.stringify({
+   ok:true,path:req.url,method:req.method,body,
+   headers:{
+    authorization:req.headers.authorization||null,
+    "x-goog-api-key":req.headers["x-goog-api-key"]||null,
+    "content-type":req.headers["content-type"]||null,
+   },
+  }));
+  return;
+ }
+ if(pathname==="/provider-auth-error"){
+  res.statusCode=401;
+  res.end(JSON.stringify({
+   error:"fixture provider authentication failed",
+   headers:{
+    authorization:req.headers.authorization||null,
+    "x-goog-api-key":req.headers["x-goog-api-key"]||null,
+   },
+  }));
+  return;
+ }
+ if(pathname==="/provider-transfer/gemini-source"&&req.method==="GET"){
+  if(!req.headers["x-goog-api-key"]||req.headers.authorization){res.statusCode=401;res.end(JSON.stringify({error:"expected only x-goog-api-key"}));return;}
+  res.statusCode=200;res.setHeader("content-type","application/octet-stream");res.setHeader("content-length",64*1024);res.end(Buffer.alloc(64*1024,0x5c));return;
+ }
+ if(pathname==="/provider-transfer/bearer-source"&&req.method==="GET"){
+  if(!/^Bearer\s+\S+/.test(req.headers.authorization||"")||req.headers["x-goog-api-key"]){res.statusCode=401;res.end(JSON.stringify({error:"expected only Bearer authorization"}));return;}
+  res.statusCode=200;res.setHeader("content-type","application/octet-stream");res.setHeader("content-length",64*1024);res.end(Buffer.alloc(64*1024,0x5d));return;
+ }
+ if(pathname==="/provider-transfer/bearer-destination"&&req.method==="PUT"){
+  if(!/^Bearer\s+\S+/.test(req.headers.authorization||"")||req.headers["x-goog-api-key"]){res.statusCode=401;res.end(JSON.stringify({error:"expected only Bearer authorization"}));return;}
+  res.statusCode=201;res.end(JSON.stringify({ok:true,received_bytes:Buffer.byteLength(body)}));return;
+ }
+ if(pathname==="/provider-transfer/gemini-destination"&&req.method==="PUT"){
+  if(!req.headers["x-goog-api-key"]||req.headers.authorization){res.statusCode=401;res.end(JSON.stringify({error:"expected only x-goog-api-key"}));return;}
+  res.statusCode=201;res.end(JSON.stringify({ok:true,received_bytes:Buffer.byteLength(body)}));return;
+ }
  if(req.url.startsWith("/20160918/")){res.statusCode=200;res.end(JSON.stringify({method:req.method,url:req.url,body,headers:{authorization:req.headers.authorization||null,date:req.headers.date||null,host:req.headers.host||null,"content-length":req.headers["content-length"]||null,"content-type":req.headers["content-type"]||null,"x-content-sha256":req.headers["x-content-sha256"]||null}}));return;}
  if(req.url==="/user"){res.statusCode=401;res.end(JSON.stringify({message:"Bad credentials"}));return;}
  if(req.url==="/stream/upload"&&req.method==="PUT"){res.statusCode=200;res.end(JSON.stringify({received_bytes:Buffer.byteLength(body),content_type:req.headers["content-type"]||null,content_length:req.headers["content-length"]||null}));return;}

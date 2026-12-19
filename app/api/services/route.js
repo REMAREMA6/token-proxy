@@ -1,5 +1,6 @@
 import { sql } from "@/lib/db";
 import { currentUser, clearSessionCookie } from "@/lib/auth";
+import { AUTOMATION_TEMPLATE_VALUES, getBuiltInAutomationTemplate, isAiProviderAutomationTemplate } from "@/lib/automation-templates";
 export const runtime = "nodejs";
 async function requireUser() { const uid = await currentUser(); if (!uid) await clearSessionCookie(); return uid; }
 function cleanHosts(value) {
@@ -27,7 +28,7 @@ export async function POST(req) {
   if (Object.keys(body).some((key) => !allowedFields.includes(key))) return Response.json({ error: "Unexpected field." }, { status: 400 });
   if (typeof body.proxy_id !== "string" || (body.user_instructions != null && typeof body.user_instructions !== "string") || (body.extra_info != null && typeof body.extra_info !== "string")) return Response.json({ error: "Invalid field type." }, { status: 400 });
   const template = body.template == null ? "custom" : body.template;
-  if (!["custom", "github", "sanity", "cloudflare", "oracle", "ssh"].includes(template)) return Response.json({ error: "Invalid automation template." }, { status: 400 });
+  if (!AUTOMATION_TEMPLATE_VALUES.includes(template)) return Response.json({ error: "Invalid automation template." }, { status: 400 });
   const builtIn = template !== "custom";
   if (builtIn && body.type != null && body.type !== "automation") return Response.json({ error: "Built-in provider services must be automation services." }, { status: 400 });
   const fixedFields = template === "ssh" ? ["proxy_id", "type", "template", "name", "hosts"] : ["proxy_id", "type", "template"];
@@ -43,6 +44,9 @@ export async function POST(req) {
     // OCI endpoints are regional (<service>.<region>.oraclecloud.com). The routes apply
     // an Oracle-template-only rule that accepts any *.oraclecloud.com host.
     name = "Oracle automation"; hosts = ["oraclecloud.com"]; type = "automation";
+  } else if (isAiProviderAutomationTemplate(template)) {
+    const provider = getBuiltInAutomationTemplate(template);
+    name = provider.name; hosts = [provider.host]; type = "automation";
   } else if (template === "ssh") {
     // The owner names the one SSH host. The command route only lets ssh reach this host.
     name = String(body.name || "SSH automation").trim().slice(0, 100); hosts = cleanHosts(body.hosts); type = "automation";

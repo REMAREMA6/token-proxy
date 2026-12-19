@@ -3,7 +3,7 @@
 BEGIN;
 ALTER TABLE services DROP CONSTRAINT IF EXISTS services_automation_template_check;
 ALTER TABLE services ADD CONSTRAINT services_automation_template_check
-  CHECK (automation_template IN ('custom', 'github', 'sanity', 'cloudflare', 'oracle', 'ssh'));
+  CHECK (automation_template IN ('custom', 'github', 'sanity', 'cloudflare', 'oracle', 'ssh', 'gemini', 'groq', 'kilo', 'nvidia'));
 INSERT INTO schema_migrations(version) VALUES ('006_oracle_automation_template')
 ON CONFLICT (version) DO NOTHING;
 COMMIT;

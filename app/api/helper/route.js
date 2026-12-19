@@ -2,6 +2,7 @@ import { currentUser, clearSessionCookie } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { openUserSecret } from "@/lib/crypto";
 import { callProvider } from "@/lib/ai-provider";
+import { getBuiltInAutomationTemplate } from "@/lib/automation-templates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -78,7 +79,7 @@ export async function POST(req) {
   const context = {
     proxies: proxies.map((item) => ({ name: item.name, status: item.is_active ? "on" : "paused" })),
     services: services.map((item) => ({
-      name: item.name, type: item.automation_template === "github" ? "GitHub automation" : item.type,
+      name: item.name, type: getBuiltInAutomationTemplate(item.automation_template)?.name || item.type,
       proxy: item.proxy_name, proxy_status: item.proxy_active ? "on" : "paused", allowed_hosts: item.allowed_hosts,
     })),
     recent_activity: activity.map((item) => ({

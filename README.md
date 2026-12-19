@@ -26,11 +26,17 @@ A service is separate from a proxy. It has a name, a type (direct or automation)
 
 - **Direct service:** instructions for an agent to reach one or more allowed API hosts.
 - **Custom automation service:** works the same way, with your own task instructions.
-- **Built-in GitHub automation:** a fixed product service for `api.github.com`.
+- **Built-in GitHub automation:** a fixed product service for `api.github.com` that supports API and command requests.
 - **Built-in Sanity automation:** a fixed product service for the global Sanity API and all valid project API hosts (`<project-id>.api.sanity.io`). No project ID is required at creation; the account-level token determines which projects and operations are accessible.
-- **Built-in Cloudflare automation:** a fixed product service for `api.cloudflare.com`.
-  
-All three built-in automation services support API requests and command requests through the same `proxy_request` MCP tool. Sanity command requests use the installed `sanity` CLI and receive the saved token as `SANITY_AUTH_TOKEN`. Cloudflare command requests use the installed `wrangler` CLI and receive the saved token as `CLOUDFLARE_API_TOKEN`. The command runner uses a fresh temporary directory for each request, so commands requiring local project files or persistent workspace state are not supported.
+- **Built-in Cloudflare automation:** a fixed product service for `api.cloudflare.com` that supports API and command requests.
+- **Built-in Oracle Cloud automation:** a fixed product service for Oracle Cloud Infrastructure APIs; regional API hosts match `*.oraclecloud.com`, and requests are signed with the saved OCI API key.
+- **Built-in SSH automation:** a command-only service for one chosen SSH host, using a saved SSH key file under Add token → SSH key file.
+- **Built-in Gemini automation:** an API-only fixed service for `generativelanguage.googleapis.com` that injects the saved key as `x-goog-api-key`.
+- **Built-in Groq automation:** an API-only fixed service for `api.groq.com` that injects the saved key as `Authorization: Bearer`.
+- **Built-in Kilo Code automation:** an API-only fixed service for `ai-gateway.kilo.ai` that injects the saved key as `Authorization: Bearer`.
+- **Built-in NVIDIA automation:** an API-only fixed service for `integrate.api.nvidia.com` that injects the saved key as `Authorization: Bearer`.
+
+GitHub, Sanity, Cloudflare and Oracle support API requests and command requests through the same `proxy_request` MCP tool; SSH supports command requests only. Sanity command requests use the installed `sanity` CLI and receive the saved token as `SANITY_AUTH_TOKEN`. Cloudflare command requests use the installed `wrangler` CLI and receive the saved token as `CLOUDFLARE_API_TOKEN`. GitHub and Oracle command requests use the installed `gh` and `oci` CLIs. Gemini, Groq, Kilo Code and NVIDIA are API-only and need no provider CLI. The command runner uses a fresh temporary directory for each request, so commands requiring local project files or persistent workspace state are not supported.
 
 You can edit a service's name, proxy, allowed hosts and saved text later. Allowed hosts belong to the service, not the proxy. An agent cannot change the destination by changing the URL path, request headers or following a redirect. If two services share a proxy, each service is still limited to its own host list.
 
@@ -73,7 +79,9 @@ https://<your-site>/s/<service-id>/<allowed-host>/<api-path>
 
 The agent sends the service key as a bearer credential. Token Proxy checks that the key belongs to the service, checks that the proxy is on, verifies the requested host against that service's allowlist, and then forwards the request with the real token attached.
 
-The built-in GitHub automation uses the same service route, locked to `api.github.com`. Sanity and Cloudflare use the same API-forwarding route and command-execution route, with their own fixed host configuration. API requests use Bearer-token authentication. Command requests execute the installed provider CLI with an executable name and separate argument array; they do not accept shell command strings.
+The built-in GitHub automation uses the same service route, locked to `api.github.com`. Sanity, Cloudflare, Oracle and SSH use the same routes with their own template-specific host rules. API requests normally authenticate upstream with a Bearer token (Gemini uses `x-goog-api-key`, and Oracle requests are signed). Command requests execute the installed provider CLI with an executable name and separate argument array; they do not accept shell command strings.
+
+The built-in Gemini, Groq, Kilo Code and NVIDIA automations are API-only services with fixed hosts (`generativelanguage.googleapis.com`, `api.groq.com`, `ai-gateway.kilo.ai`, `integrate.api.nvidia.com`). Token Proxy injects Gemini's saved key as `x-goog-api-key` and the other three as `Authorization: Bearer`. Their generated `SKILL.md` documents direct `/api/forward/...` requests and MCP `proxy_request` API mode. Command requests on `/s/...` are rejected for these four templates, and no provider CLI is needed.
 
 ### Large file transfers
 
@@ -153,17 +161,17 @@ cp .env.example .env.local
 npm run dev
 ```
 
-The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`. The Render Docker container applies the idempotent migrations (`001_services.sql` through `005_provider_automation_templates.sql`) in order at startup before Next.js starts. The runtime image includes the GitHub CLI, Sanity CLI and Cloudflare Wrangler CLI.
+The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`. The Render Docker container applies the idempotent migrations (`001_services.sql` through `008_ai_provider_automation_templates.sql`) in order at startup before Next.js starts. The runtime image includes the GitHub CLI, Sanity CLI and Cloudflare Wrangler CLI for those built-in automations; Gemini, Groq, Kilo Code and NVIDIA are API-only and need no provider CLI.
 
 ## Tests
 
-GitHub Actions runs lint, production build, responsive browser tests, migration/legacy-route verification and isolated acceptance tests for token creation, service host restrictions, service-key rotation, GitHub automation, Sanity and Cloudflare automation, and isolated helper tests using synthetic credentials and mocked provider endpoints.
+GitHub Actions runs lint, production build, responsive browser tests, migration/legacy-route verification and isolated acceptance tests for token creation, service host restrictions, service-key rotation, GitHub automation, Sanity and Cloudflare automation, Gemini, Groq, Kilo Code and NVIDIA API automations, and isolated helper tests using synthetic credentials and mocked provider endpoints.
 
 Use synthetic credentials and an isolated test database. Never run destructive tests against the production database or print real secrets.
 
 ## Deploy
 
-The app is hosted on Render as a Docker web service. Push to `main` to trigger the configured deployment. Configure `DATABASE_URL`, `MASTER_KEY` and `SESSION_SECRET` in the Render service environment. The container applies migrations 001–005 before serving requests. Users configure their own AI provider credentials inside the app.
+The app is hosted on Render as a Docker web service. Push to `main` to trigger the configured deployment. Configure `DATABASE_URL`, `MASTER_KEY` and `SESSION_SECRET` in the Render service environment. The container applies migrations 001–008 before serving requests. Users configure their own AI provider credentials inside the app.
 
 ## Legacy route
 

@@ -2,6 +2,7 @@ import { sql } from "@/lib/db";
 import { openToken } from "@/lib/crypto";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
 import { OracleCredentialError, isOracleHost, parseOracleCredential, signOracleRequest } from "@/lib/oracle";
+import { applyAutomationAuthHeaders, getBuiltInAutomationTemplate, isAiProviderAutomationTemplate } from "@/lib/automation-templates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -176,6 +177,8 @@ async function run(req, ctx) {
     FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = ${serviceId}`;
   if (!service) return err(404, "Service not found");
   if (service.automation_template === "ssh") return err(400, "The SSH automation service only runs ssh commands. Use command mode.");
+  const aiProvider = isAiProviderAutomationTemplate(service.automation_template) ? getBuiltInAutomationTemplate(service.automation_template) : null;
+  if (aiProvider && host !== aiProvider.host) return err(403, "Host is not allowed for this service");
   const [allowed] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
   const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\.api\.sanity\.io$/.test(host);
@@ -246,7 +249,7 @@ async function run(req, ctx) {
     "user-agent": "token-proxy-api-forwarder",
   });
   // Oracle requests are signed below, once the body is known; they never carry a bearer token.
-  if (token && !oracle) headers.set("authorization", `Bearer ${token}`);
+  if (token && !oracle) applyAutomationAuthHeaders(headers, service.automation_template, token);
   const contentType = req.headers.get("content-type");
   if (BODY_METHODS.has(method) && contentType) headers.set("content-type", contentType);
   if (transferMode && BODY_METHODS.has(method) && incomingContentLength !== null) headers.set("content-length", incomingContentLength);

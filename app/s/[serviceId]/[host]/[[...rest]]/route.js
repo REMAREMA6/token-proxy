@@ -6,6 +6,7 @@ import { openToken } from "@/lib/crypto";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
 import { runCommand, validateCommandRequest } from "@/lib/command-runner";
 import { isOracleHost } from "@/lib/oracle";
+import { isAiProviderAutomationTemplate } from "@/lib/automation-templates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,6 +47,9 @@ async function run(req, ctx) {
   const [service] = await sql`SELECT s.id AS service_id, s.proxy_id, s.automation_template, p.is_active
     FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = ${serviceId}`;
   if (!service) return err(404, "Service not found");
+  if (isAiProviderAutomationTemplate(service.automation_template)) {
+    return err(400, "This built-in AI provider automation supports API requests only. Use /api/forward/<service_id>/<host>/<api-path> or MCP proxy_request in api mode.");
+  }
   const [allowed] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
   const sanityProjectHost = service.automation_template === "sanity" && /^[a-z0-9]{8}\.api\.sanity\.io$/.test(host);

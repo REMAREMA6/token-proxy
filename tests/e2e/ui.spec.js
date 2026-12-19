@@ -302,4 +302,30 @@ test("automation creation options render and GitHub host is fixed",async({page},
  await page.goto("/services");
  await expect(page.getByRole("link",{name:/sanity automation/i}).first()).toBeVisible();
  await expect(page.getByRole("link",{name:/cloudflare automation/i}).first()).toBeVisible();
+
+ for(const [template,heading,host,authHeader] of [
+  ["gemini",/create a gemini automation/i,"generativelanguage.googleapis.com","x-goog-api-key"],
+  ["groq",/create a groq automation/i,"api.groq.com","Authorization: Bearer"],
+  ["kilo",/create a kilo code automation/i,"ai-gateway.kilo.ai","Authorization: Bearer"],
+  ["nvidia",/create a nvidia automation/i,"integrate.api.nvidia.com","Authorization: Bearer"],
+ ]){
+  await page.goto(`/services/new?type=${template}`);
+  await expect(page.getByRole("heading",{name:heading})).toBeVisible();
+  await expect(page.getByText("Built-in service",{exact:true})).toBeVisible();
+  await expect(page.getByText(host,{exact:true})).toBeVisible();
+  await expect(page.getByText(authHeader,{exact:true})).toBeVisible();
+  await expect(page.getByLabel("Token / proxy")).toBeVisible();
+  await expect(page.getByLabel("Allowed hosts")).toHaveCount(0);
+  await expect(page.getByLabel("Service name")).toHaveCount(0);
+  await expect(page.getByLabel("User instructions")).toHaveCount(0);
+  await expect(page.getByLabel("Additional information")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Create service"})).toBeEnabled();
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
+  expect(overflow).toBe(false);
+  await captureAndValidate(page,`${template}-automation-${testInfo.project.name}`);
+ }
+ await page.goto("/services");
+ for(const name of ["Gemini automation","Groq automation","Kilo Code automation","NVIDIA automation"]){
+  await expect(page.getByRole("link",{name:new RegExp(name,"i")}).first()).toBeVisible();
+ }
 });
