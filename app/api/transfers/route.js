@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { sql } from "@/lib/db";
 import { openToken } from "@/lib/crypto";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
+import { applyAutomationAuthHeaders, getBuiltInAutomationTemplate, isAiProviderAutomationTemplate } from "@/lib/automation-templates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,6 +66,10 @@ async function authorize(serviceId, key, host, role) {
     FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = ${serviceId}`;
   if (!service) return { error: error(404, "Service not found") };
   if (!service.is_active) return { error: error(403, "Service is switched off") };
+  if (isAiProviderAutomationTemplate(service.automation_template)) {
+    const provider = getBuiltInAutomationTemplate(service.automation_template);
+    if (!provider || host !== provider.host) return { error: error(403, "Host is not allowed for this service") };
+  }
   const [hostRow] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
   if (!hostRow && !allowedByTemplate(service, host, role)) return { error: error(403, "Host is not allowed for this service") };
@@ -214,7 +219,7 @@ export async function POST(req) {
           ? "application/vnd.github.raw+json" : "application/vnd.github+json";
     }
     const sourceHeaders = new Headers({ accept: sourceAccept, "accept-encoding": "identity", "user-agent": "token-proxy-transfer" });
-    if (src.token) sourceHeaders.set("authorization", `Bearer ${src.token}`);
+    applyAutomationAuthHeaders(sourceHeaders, src.service.automation_template, src.token);
     sourceResponse = await fetch(sourceUrl, { method: "GET", headers: sourceHeaders, redirect: "manual", signal: abort.signal });
     if (src.service.automation_template === "github" && [301, 302, 303, 307, 308].includes(sourceResponse.status)) {
       let hops = 0;
@@ -244,7 +249,7 @@ export async function POST(req) {
       "content-type": sourceResponse.headers.get("content-type") || "application/octet-stream",
       "user-agent": "token-proxy-transfer",
     });
-    if (dst.token) destinationHeaders.set("authorization", `Bearer ${dst.token}`);
+    applyAutomationAuthHeaders(destinationHeaders, dst.service.automation_template, dst.token);
     if (sourceLength !== null) destinationHeaders.set("content-length", String(sourceLength));
     const limited = hashAndLimit(sourceResponse.body, MAX_BYTES, abort, () => { exceededLimit = true; });
     const destinationResponse = await fetch(destinationUrl, {

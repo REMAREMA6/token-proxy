@@ -146,6 +146,12 @@ jobs:
             cat /tmp/token-proxy-mock-github.log
             exit 1
           fi
+          if ! node scripts/test-ai-provider-automations.mjs; then
+            echo "AI provider automation acceptance test failed; server log follows:"
+            cat /tmp/token-proxy-next.log
+            cat /tmp/token-proxy-mock-github.log
+            exit 1
+          fi
           if ! node scripts/test-oracle-route.mjs; then
             echo "Oracle automation route test failed; server log follows:"
             cat /tmp/token-proxy-next.log

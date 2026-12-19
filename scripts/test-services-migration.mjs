@@ -104,11 +104,13 @@ psql(["-q","-f","scripts/migrations/002_automation_template.sql"]);
 psql(["-q","-f","scripts/migrations/003_user_ai_providers.sql"]);
 psql(["-q","-f","scripts/migrations/005_provider_automation_templates.sql"]);
 psql(["-q","-f","scripts/migrations/006_oracle_automation_template.sql"]);
+psql(["-q","-f","scripts/migrations/007_ssh_automation_template.sql"]);
+psql(["-q","-f","scripts/migrations/008_ai_provider_automation_templates.sql"]);
 const after=counts(legacyTables);
 assert.deepEqual(after,before,"legacy table row counts changed during migration");
 assert.deepEqual(legacySnapshot(),beforeLegacySnapshot,"legacy row contents changed during migration");
 const afterAll=counts([...legacyTables,"services","service_hosts","service_keys","schema_migrations","user_ai_providers"]);
-assert.deepEqual(afterAll,{users:2,proxies:3,secrets:3,proxy_keys:5,request_logs:3,services:3,service_hosts:3,service_keys:0,schema_migrations:5,user_ai_providers:0});
+assert.deepEqual(afterAll,{users:2,proxies:3,secrets:3,proxy_keys:5,request_logs:3,services:3,service_hosts:3,service_keys:0,schema_migrations:7,user_ai_providers:0});
 console.log("POST-MIGRATION ROW COUNTS:",JSON.stringify(afterAll));
 console.log("PASS: every legacy row is unchanged, and all post-migration table counts match expected values.");
 const mapping=rows(`SELECT count(*)::int AS n FROM proxies p WHERE p.host IS NOT NULL AND (SELECT count(*) FROM services s JOIN service_hosts h ON h.service_id=s.id WHERE s.proxy_id=p.id AND s.type='direct' AND h.host=p.host)=1`)[0].n;
@@ -116,7 +118,14 @@ assert.equal(mapping,3,"every legacy proxy with a host must have exactly one dir
 assert.equal(rows("SELECT count(*)::int AS n FROM services")[0].n,3);
 assert.equal(rows("SELECT count(*)::int AS n FROM service_hosts")[0].n,3);
 assert.equal(rows("SELECT count(*)::int AS n FROM service_keys")[0].n,0);
-console.log("PASS: first migration preserved every legacy table row and created 3 direct services with matching hosts.");
+const constraintServiceId=rows("SELECT id FROM services ORDER BY id LIMIT 1")[0]?.id;
+assert.ok(constraintServiceId,"a migrated service is required to test the template constraint");
+let invalidTemplateRejected=false;
+try{psql(["-q","-c",`UPDATE services SET automation_template='not-a-template' WHERE id='${constraintServiceId}'`]);}
+catch{invalidTemplateRejected=true;}
+assert.equal(invalidTemplateRejected,true,"services_automation_template_check must reject unknown templates after all migrations");
+assert.equal(rows("SELECT count(*)::int AS n FROM services WHERE automation_template='not-a-template'")[0].n,0);
+console.log("PASS: first migration preserved every legacy table row, created 3 direct services with matching hosts, and the template constraint rejects unknown values.");
 
 const firstSnapshot=snapshot();
 psql(["-q","-f","scripts/migrations/001_services.sql"]);
@@ -124,6 +133,8 @@ psql(["-q","-f","scripts/migrations/002_automation_template.sql"]);
 psql(["-q","-f","scripts/migrations/003_user_ai_providers.sql"]);
 psql(["-q","-f","scripts/migrations/005_provider_automation_templates.sql"]);
 psql(["-q","-f","scripts/migrations/006_oracle_automation_template.sql"]);
+psql(["-q","-f","scripts/migrations/007_ssh_automation_template.sql"]);
+psql(["-q","-f","scripts/migrations/008_ai_provider_automation_templates.sql"]);
 assert.deepEqual(snapshot(),firstSnapshot,"second migration changed database state");
 console.log("PASS: second migration changed nothing (full table snapshots identical).");
 
@@ -134,6 +145,8 @@ psql(["-q","-f","scripts/migrations/002_automation_template.sql"]);
 psql(["-q","-f","scripts/migrations/003_user_ai_providers.sql"]);
 psql(["-q","-f","scripts/migrations/005_provider_automation_templates.sql"]);
 psql(["-q","-f","scripts/migrations/006_oracle_automation_template.sql"]);
+psql(["-q","-f","scripts/migrations/007_ssh_automation_template.sql"]);
+psql(["-q","-f","scripts/migrations/008_ai_provider_automation_templates.sql"]);
 assert.equal(rows("SELECT count(*)::int AS n FROM services")[0].n,2,"rerun recreated a renamed/deleted service");
 assert.equal(rows("SELECT count(*)::int AS n FROM services WHERE name='Renamed after migration'")[0].n,1);
 assert.equal(rows("SELECT count(*)::int AS n FROM services WHERE proxy_id='00000000-0000-4000-8000-000000000102'")[0].n,0);
@@ -163,18 +176,21 @@ run(`INSERT INTO service_keys(service_id,key_hash,key_prefix) VALUES
  ('${serviceA}',decode('${hashProxyKey(serviceKeyA).toString("hex")}','hex'),'${serviceKeyA.slice(0,12)}'),
  ('${serviceB}',decode('${hashProxyKey(serviceKeyB).toString("hex")}','hex'),'${serviceKeyB.slice(0,12)}')`);
 writeFileSync("/tmp/token-proxy-service-route-fixture.json",JSON.stringify({
- serviceA,serviceB,serviceKeyA,serviceKeyB,proxyId:fixtureProxyId,proxyKey:routeKey
+ serviceA,serviceB,serviceKeyA,serviceKeyB,proxyId:fixtureProxyId,proxyKey:routeKey,token:routeToken
 }),{mode:0o600});
 console.log("SERVICE_ROUTE_FIXTURE_READY: two services share one proxy and have distinct host allowlists and keys.");
 
-// Every start re-runs all migrations. With an Oracle service present, that must still succeed
-// (migration 005 once narrowed the template list and stopped the server from starting).
+// Every start re-runs all migrations. With every built-in template present, that must still
+// succeed (migration 005 once narrowed the template list and stopped the server from starting).
 const templateBefore=psql(["-qAt","-c",`SELECT automation_template FROM services WHERE id='${serviceB}'`]).trim();
-run(`UPDATE services SET automation_template='oracle' WHERE id='${serviceB}'`);
-for (const file of ["001_services","002_automation_template","003_user_ai_providers","005_provider_automation_templates","006_oracle_automation_template"]) psql(["-q","-f",`scripts/migrations/${file}.sql`]);
-assert.equal(psql(["-qAt","-c",`SELECT automation_template FROM services WHERE id='${serviceB}'`]).trim(),"oracle");
+const startupMigrations=["001_services","002_automation_template","003_user_ai_providers","005_provider_automation_templates","006_oracle_automation_template","007_ssh_automation_template","008_ai_provider_automation_templates"];
+for (const template of ["oracle","gemini","groq","kilo","nvidia"]) {
+  run(`UPDATE services SET automation_template='${template}' WHERE id='${serviceB}'`);
+  for (const file of startupMigrations) psql(["-q","-f",`scripts/migrations/${file}.sql`]);
+  assert.equal(psql(["-qAt","-c",`SELECT automation_template FROM services WHERE id='${serviceB}'`]).trim(),template,`re-running migrations must preserve template ${template}`);
+}
 run(`UPDATE services SET automation_template='${templateBefore}' WHERE id='${serviceB}'`);
-console.log("PASS: re-running every migration on start works while an Oracle service exists.");
+console.log("PASS: re-running every migration on start works while Oracle and every API provider automation template exists.");
 
 // Verify user credentials are separately encrypted and cannot be moved between accounts.
 const aliceKey=sealUserSecret("synthetic-alice-key","00000000-0000-4000-8000-000000000001");
