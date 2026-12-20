@@ -3,6 +3,7 @@ import {useState} from "react";
 import Link from "next/link";
 import {logoutNow} from "@/lib/client-auth";
 import AppShell from "@/components/AppShell";
+import GoogleConnect from "@/components/GoogleConnect";
 
 export default function NewTokenPage(){
  const [name,setName]=useState("");
@@ -94,6 +95,7 @@ export default function NewTokenPage(){
  return <AppShell><div className="page narrow">
   <Link href="/" className="back">← All proxies</Link>
   <div className="hero"><h1>Add an API token</h1><p>Save the token securely. You can connect it to one or more services later.</p></div>
+  <GoogleConnect/>
   <form className="card" onSubmit={submit}><div className="card-body">
    <div className="field"><label htmlFor="name">Token name <span>Only you see it</span></label><input id="name" value={name} onChange={e=>setName(e.target.value)} placeholder="GitHub production" required maxLength={100}/></div>
    <div className="field"><label>Token type</label><div className="actions" style={{margin:0,justifyContent:"flex-start"}}>

@@ -1,0 +1,11 @@
+/* Connect Google: modal dialogs on the Add token page */
+.gc-overlay{position:fixed;inset:0;z-index:110;background:rgb(20 19 17 / 48%);backdrop-filter:blur(2px);display:grid;place-items:center;padding:24px}
+.gc-panel{width:min(100%,560px);max-height:min(720px,calc(100dvh - 48px));display:flex;flex-direction:column;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 28px 90px #0003}
+.gc-head{padding:20px 24px 14px;border-bottom:1px solid var(--line)}
+.gc-head h2{font-family:var(--serif);font-weight:500;font-size:26px;letter-spacing:-.02em;line-height:1.15}
+.gc-body{padding:16px 24px;overflow:auto;flex:1;min-height:0}
+.gc-foot{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:14px 24px;border-top:1px solid var(--line);flex-wrap:wrap}
+.gc-search{width:100%;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.gc-row{display:flex;gap:12px;align-items:center;padding:10px 4px;cursor:pointer;border-bottom:1px solid var(--line);font-size:14px}
+.gc-row input[type=checkbox]{width:18px;height:18px;margin:0;flex:none;accent-color:#1d1d1b}
+@media (max-width:600px){.gc-overlay{padding:0}.gc-panel{width:100%;height:100dvh;max-height:100dvh;border-radius:0}.gc-head,.gc-body,.gc-foot{padding-left:16px;padding-right:16px}.gc-foot{flex-direction:column-reverse;align-items:stretch}.gc-foot>.btn{width:100%}.gc-foot>div{justify-content:space-between}.gc-foot>div .btn{flex:1}}
