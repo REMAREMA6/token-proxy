@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS services (
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   type TEXT NOT NULL CHECK (type IN ('direct', 'automation')),
-  automation_template TEXT NOT NULL DEFAULT 'custom' CHECK (automation_template IN ('custom', 'github', 'sanity', 'cloudflare', 'oracle', 'ssh', 'gemini', 'groq', 'kilo', 'nvidia')),
+  automation_template TEXT NOT NULL DEFAULT 'custom' CHECK (automation_template IN ('custom', 'github', 'sanity', 'cloudflare', 'oracle', 'ssh', 'gemini', 'groq', 'kilo', 'nvidia', 'google')),
   proxy_id UUID NOT NULL REFERENCES proxies(id) ON DELETE CASCADE,
   user_instructions TEXT,
   extra_info TEXT,
@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 );
 
 INSERT INTO schema_migrations (version)
-VALUES ('001_services'), ('003_user_ai_providers'), ('004_helper_chats'), ('005_provider_automation_templates'), ('006_oracle_automation_template'), ('007_ssh_automation_template'), ('008_ai_provider_automation_templates')
+VALUES ('001_services'), ('003_user_ai_providers'), ('004_helper_chats'), ('005_provider_automation_templates'), ('006_oracle_automation_template'), ('007_ssh_automation_template'), ('008_ai_provider_automation_templates'), ('009_google_automation_template')
 ON CONFLICT (version) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS request_logs (
