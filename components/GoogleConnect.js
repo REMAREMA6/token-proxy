@@ -1,7 +1,7 @@
 "use client";
 import "./google-connect.css";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {GOOGLE_APPS,MAX_SCOPES,isCustomScope} from "@/lib/google-scopes";
+import {GOOGLE_APPS,isCustomScope} from "@/lib/google-scopes";
 
 // "Connect Google": a button that opens two modals.
 // Modal 1 lists Google apps (searchable). Modal 2 shows the permissions of each
@@ -21,7 +21,6 @@ export default function GoogleConnect(){
  const badCustom=customLines.filter(x=>!isCustomScope(x));
  const listed=chosenApps.flatMap(a=>a.scopes.map(x=>x.scope)).filter(x=>picked[x]);
  const all=[...new Set([...listed,...customLines.filter(isCustomScope)])];
- const tooMany=all.length>MAX_SCOPES;
 
  const shown=useMemo(()=>{
   const q=query.trim().toLowerCase();
@@ -49,9 +48,21 @@ export default function GoogleConnect(){
   if(step==="review")setStep(chosenApps.length?chosenApps.length-1:"apps");
   else if(typeof step==="number")setStep(step>0?step-1:"apps");
  }
+ function selectAllApps(){setApps(p=>{const n={...p};shown.forEach(a=>{n[a.id]=true;});return n;});}
+ function selectEverything(){
+  setApps(Object.fromEntries(GOOGLE_APPS.map(a=>[a.id,true])));
+  setPicked(Object.fromEntries(GOOGLE_APPS.flatMap(a=>a.scopes.map(x=>[x.scope,true]))));
+ }
+ function clearAll(){setApps({});setPicked({});}
+ function setAppScopes(a,on){setPicked(p=>{const n={...p};a.scopes.forEach(x=>{n[x.scope]=on;});return n;});}
  function go(){
-  if(!all.length||badCustom.length||tooMany)return;
-  window.location.href="/api/connect/google/start?scopes="+encodeURIComponent(all.join(","));
+  if(!all.length||badCustom.length)return;
+  // A form POST keeps a long list out of the web address.
+  const form=document.createElement("form");
+  form.method="POST";form.action="/api/connect/google/start";
+  const input=document.createElement("input");
+  input.type="hidden";input.name="scopes";input.value=all.join(" ");
+  form.appendChild(input);document.body.appendChild(form);form.submit();
  }
 
  const app=typeof step==="number"?chosenApps[step]:null;
@@ -77,6 +88,12 @@ export default function GoogleConnect(){
     <div className="gc-body">
      {step==="apps"?<>
       <input ref={searchRef} className="gc-search" type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search Google apps, for example mail, sheets, cloud" aria-label="Search Google apps"/>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:10}}>
+       <button type="button" className="btn" onClick={selectAllApps}>Select all apps{query.trim()?" shown":""}</button>
+       <button type="button" className="btn" onClick={selectEverything}>Select everything</button>
+       <button type="button" className="btn" onClick={clearAll}>Clear</button>
+      </div>
+      <p className="muted" style={{fontSize:12,margin:"6px 0 0"}}>“Select everything” ticks every app and every permission. You can still untick on the next screens.</p>
       <div style={{marginTop:8}}>
        {shown.map(a=><label key={a.id} className="gc-row">
         <input type="checkbox" checked={Boolean(apps[a.id])} onChange={()=>toggleApp(a.id)}/>
@@ -88,6 +105,11 @@ export default function GoogleConnect(){
      </>:null}
 
      {app?<div>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:6}}>
+       <button type="button" className="btn" onClick={()=>setAppScopes(app,true)}>Select all</button>
+       <button type="button" className="btn" onClick={()=>setAppScopes(app,false)}>Clear</button>
+       <button type="button" className="btn" onClick={()=>setStep("review")}>Skip to review</button>
+      </div>
       {app.scopes.map(x=><label key={x.scope} className="gc-row" style={{alignItems:"flex-start"}}>
        <input type="checkbox" checked={Boolean(picked[x.scope])} onChange={()=>toggleScope(x.scope)} style={{marginTop:2}}/>
        <span style={{flex:1}}>{x.label}<span className="muted" style={{display:"block",fontSize:11,overflowWrap:"anywhere",fontFamily:"var(--mono)"}}>{x.scope.replace("https://www.googleapis.com/auth/","")}</span></span>
@@ -101,7 +123,6 @@ export default function GoogleConnect(){
       <p className="muted" style={{fontSize:13,margin:"4px 0 8px"}}>For anything not listed. Paste the full address from Google’s scope list, one per line, for example https://www.googleapis.com/auth/analytics.readonly. The Google API must be switched on in your Google project.</p>
       <textarea id="gc-custom" value={custom} onChange={e=>setCustom(e.target.value)} rows={4} spellCheck={false} autoComplete="off" style={{width:"100%",padding:"10px 12px",border:"1px solid var(--line)",borderRadius:12,fontFamily:"var(--mono)",fontSize:13}} placeholder="https://www.googleapis.com/auth/…"/>
       {badCustom.length?<p className="error-text" role="alert" style={{marginTop:8}}>Not a valid scope address: {badCustom[0]}</p>:null}
-      {tooMany?<p className="error-text" role="alert" style={{marginTop:8}}>That is more than {MAX_SCOPES} permissions. Remove some.</p>:null}
       <p className="muted" style={{fontSize:13,marginTop:14}}>Next you sign in on Google’s own page. It may show an “unverified app” notice: this is your own app, so continue.</p>
      </div>:null}
     </div>
@@ -112,7 +133,7 @@ export default function GoogleConnect(){
       {step==="apps"?<button type="button" className="btn" onClick={()=>setStep("review")}>Add my own permission</button>:<button type="button" className="btn" onClick={back}>Back</button>}
      </div>
      {step==="review"
-      ?<button type="button" className="btn btn-primary" onClick={go} disabled={!all.length||Boolean(badCustom.length)||tooMany}>Continue to Google</button>
+      ?<button type="button" className="btn btn-primary" onClick={go} disabled={!all.length||Boolean(badCustom.length)}>Continue to Google</button>
       :<button type="button" className="btn btn-primary" onClick={next} disabled={step==="apps"&&!chosenApps.length}>{step==="apps"?"Next ("+chosenApps.length+")":"Next"}</button>}
     </div>
    </div>
