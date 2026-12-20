@@ -2,6 +2,7 @@ import { sql } from "@/lib/db";
 import { openToken } from "@/lib/crypto";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
 import { OracleCredentialError, isOracleHost, parseOracleCredential, signOracleRequest } from "@/lib/oracle";
+import { GoogleAuthError, googleAccessToken, parseGoogleCredential } from "@/lib/google";
 import { applyAutomationAuthHeaders, getBuiltInAutomationTemplate, isAiProviderAutomationTemplate } from "@/lib/automation-templates";
 
 export const runtime = "nodejs";
@@ -220,6 +221,16 @@ async function run(req, ctx) {
       }, service.proxy_id);
     } catch { return err(500, "Could not decrypt token"); }
   }
+  // A connected Google account is stored as a refresh token. Swap it for a fresh
+  // one-hour access token here; neither token is ever shown to the agent.
+  const googleCredential = token ? parseGoogleCredential(token) : null;
+  if (googleCredential) {
+    try { token = await googleAccessToken(googleCredential); }
+    catch (error) {
+      if (error instanceof GoogleAuthError) return err(401, "Google connection problem: " + error.message);
+      throw error;
+    }
+  }
   let oracleCredential = null;
   if (oracle) {
     try { oracleCredential = parseOracleCredential(token); }
@@ -245,7 +256,7 @@ async function run(req, ctx) {
   } catch { return err(400, "Invalid API target"); }
 
   const headers = new Headers({
-    accept: req.headers.get("accept") || (sanityCdnHost ? "*/*" : oracle ? "application/json" : "application/vnd.github+json"),
+    accept: req.headers.get("accept") || (sanityCdnHost ? "*/*" : (oracle || googleCredential) ? "application/json" : "application/vnd.github+json"),
     "user-agent": "token-proxy-api-forwarder",
   });
   // Oracle requests are signed below, once the body is known; they never carry a bearer token.

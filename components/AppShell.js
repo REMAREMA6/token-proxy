@@ -5,7 +5,7 @@ import {usePathname} from "next/navigation";
 import LogoutButton from "@/components/LogoutButton";
 import HelperPanel from "@/components/HelperPanel";
 
-const links=[{href:"/",label:"Proxies"},{href:"/services",label:"Services"},{href:"/activity",label:"Activity"},{href:"/how",label:"How it works"},{href:"/settings/ai",label:"AI provider"}];
+const links=[{href:"/",label:"Proxies"},{href:"/services",label:"Services"},{href:"/activity",label:"Activity"},{href:"/how",label:"How it works"},{href:"/settings/ai",label:"AI provider"},{href:"/connect/google",label:"Connect Google"}];
 
 export default function AppShell({children}) {
  const [open,setOpen]=useState(false); const path=usePathname();
