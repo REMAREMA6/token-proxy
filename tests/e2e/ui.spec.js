@@ -308,6 +308,7 @@ test("automation creation options render and GitHub host is fixed",async({page},
   ["groq",/create a groq automation/i,"api.groq.com","Authorization: Bearer"],
   ["kilo",/create a kilo code automation/i,"ai-gateway.kilo.ai","Authorization: Bearer"],
   ["nvidia",/create a nvidia automation/i,"integrate.api.nvidia.com","Authorization: Bearer"],
+  ["instabox",/create a instabox automation/i,"api.instabox.sh","Authorization: Bearer"],
  ]){
   await page.goto(`/services/new?type=${template}`);
   await expect(page.getByRole("heading",{name:heading})).toBeVisible();
@@ -325,7 +326,7 @@ test("automation creation options render and GitHub host is fixed",async({page},
   await captureAndValidate(page,`${template}-automation-${testInfo.project.name}`);
  }
  await page.goto("/services");
- for(const name of ["Gemini automation","Groq automation","Kilo Code automation","NVIDIA automation"]){
+ for(const name of ["Gemini automation","Groq automation","Kilo Code automation","NVIDIA automation","InstaBox automation"]){
   await expect(page.getByRole("link",{name:new RegExp(name,"i")}).first()).toBeVisible();
  }
 });

@@ -48,7 +48,7 @@ async function run(req, ctx) {
     FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = ${serviceId}`;
   if (!service) return err(404, "Service not found");
   if (isAiProviderAutomationTemplate(service.automation_template)) {
-    return err(400, "This built-in AI provider automation supports API requests only. Use /api/forward/<service_id>/<host>/<api-path> or MCP proxy_request in api mode.");
+    return err(400, "This built-in provider automation supports API requests only. Use /api/forward/<service_id>/<host>/<api-path> or MCP proxy_request in api mode.");
   }
   const [allowed] = await sql`SELECT host FROM service_hosts
     WHERE service_id = ${serviceId} AND lower(host) = ${host}`;
