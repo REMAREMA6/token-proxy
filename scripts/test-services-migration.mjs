@@ -183,8 +183,8 @@ console.log("SERVICE_ROUTE_FIXTURE_READY: two services share one proxy and have 
 // Every start re-runs all migrations. With every built-in template present, that must still
 // succeed (migration 005 once narrowed the template list and stopped the server from starting).
 const templateBefore=psql(["-qAt","-c",`SELECT automation_template FROM services WHERE id='${serviceB}'`]).trim();
-const startupMigrations=["001_services","002_automation_template","003_user_ai_providers","005_provider_automation_templates","006_oracle_automation_template","007_ssh_automation_template","008_ai_provider_automation_templates"];
-for (const template of ["oracle","gemini","groq","kilo","nvidia"]) {
+const startupMigrations=["001_services","002_automation_template","003_user_ai_providers","005_provider_automation_templates","006_oracle_automation_template","007_ssh_automation_template","008_ai_provider_automation_templates","009_google_automation_template"];
+for (const template of ["oracle","gemini","groq","kilo","nvidia","google"]) {
   run(`UPDATE services SET automation_template='${template}' WHERE id='${serviceB}'`);
   for (const file of startupMigrations) psql(["-q","-f",`scripts/migrations/${file}.sql`]);
   assert.equal(psql(["-qAt","-c",`SELECT automation_template FROM services WHERE id='${serviceB}'`]).trim(),template,`re-running migrations must preserve template ${template}`);

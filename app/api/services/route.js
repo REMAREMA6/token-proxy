@@ -1,5 +1,6 @@
 import { sql } from "@/lib/db";
 import { currentUser, clearSessionCookie } from "@/lib/auth";
+import { loadGoogleAccess } from "@/lib/google-service";
 import { AUTOMATION_TEMPLATE_VALUES, getBuiltInAutomationTemplate, isAiProviderAutomationTemplate } from "@/lib/automation-templates";
 export const runtime = "nodejs";
 async function requireUser() { const uid = await currentUser(); if (!uid) await clearSessionCookie(); return uid; }
@@ -47,6 +48,14 @@ export async function POST(req) {
   } else if (isAiProviderAutomationTemplate(template)) {
     const provider = getBuiltInAutomationTemplate(template);
     name = provider.name; hosts = [provider.host]; type = "automation";
+  } else if (template === "google") {
+    // Allowed hosts follow the Google apps ticked when the account was connected.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.proxy_id)) return Response.json({ error: "Selected proxy was not found." }, { status: 404 });
+    const access = await loadGoogleAccess(body.proxy_id, uid);
+    if (!access) return Response.json({ error: "Pick a token that was saved with Connect Google." }, { status: 400 });
+    hosts = access.summary.hosts;
+    if (!hosts.length) return Response.json({ error: "This Google connection has no ticked app with a known host." }, { status: 400 });
+    name = access.email ? ("Google automation - " + access.email).slice(0, 100) : "Google automation"; type = "automation";
   } else if (template === "ssh") {
     // The owner names the one SSH host. The command route only lets ssh reach this host.
     name = String(body.name || "SSH automation").trim().slice(0, 100); hosts = cleanHosts(body.hosts); type = "automation";
