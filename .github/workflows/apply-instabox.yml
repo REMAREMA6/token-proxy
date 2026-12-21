@@ -6,15 +6,15 @@ permissions:
   contents: write
 jobs:
   apply:
-    if: github.event.head_commit.message == 'chore: add InstaBox apply script'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: |
+          [ -f .github/apply-instabox.py ] || exit 0
           python3 .github/apply-instabox.py
           rm .github/apply-instabox.py
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add -A -- . ':!.github/workflows'
+          git add -A
           git commit -m "feat: add built-in InstaBox automation service"
           git push
