@@ -34,6 +34,7 @@ A service is separate from a proxy. It has a name, a type (direct or automation)
 - **Built-in Gemini automation:** an API-only fixed service for `generativelanguage.googleapis.com` that injects the saved key as `x-goog-api-key`.
 - **Built-in Groq automation:** an API-only fixed service for `api.groq.com` that injects the saved key as `Authorization: Bearer`.
 - **Built-in Kilo Code automation:** an API-only fixed service for `ai-gateway.kilo.ai` that injects the saved key as `Authorization: Bearer`.
+- **Built-in InstaBox automation:** an API-only fixed service for `api.instabox.sh` that injects the saved key as `Authorization: Bearer` and adds the `Idempotency-Key` InstaBox requires.
 - **Built-in NVIDIA automation:** an API-only fixed service for `integrate.api.nvidia.com` that injects the saved key as `Authorization: Bearer`.
 
 GitHub, Sanity, Cloudflare and Oracle support API requests and command requests through the same `proxy_request` MCP tool; SSH supports command requests only. Sanity command requests use the installed `sanity` CLI and receive the saved token as `SANITY_AUTH_TOKEN`. Cloudflare command requests use the installed `wrangler` CLI and receive the saved token as `CLOUDFLARE_API_TOKEN`. GitHub and Oracle command requests use the installed `gh` and `oci` CLIs. Gemini, Groq, Kilo Code and NVIDIA are API-only and need no provider CLI. The command runner uses a fresh temporary directory for each request, so commands requiring local project files or persistent workspace state are not supported.

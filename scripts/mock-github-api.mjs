@@ -16,7 +16,7 @@ const server=createServer(async(req,res)=>{
   "/v1beta/interactions","/v1beta/models",
   "/openai/v1/chat/completions","/openai/v1/models","/openai/v1/responses",
   "/api/v1/chat/completions","/api/v1/models",
-  "/v1/chat/completions","/v1/models",
+  "/v1/chat/completions","/v1/models","/v1/machines","/v1/machines/m_fixture/exec",
  ]);
  if(providerPaths.has(pathname)||pathname.startsWith("/v1beta/models/")){
   res.statusCode=200;

@@ -70,6 +70,17 @@ const providers = [
     writeBody: { model: "fixture-model", messages: [{ role: "user", content: "Hello through the proxy." }] },
     skillPatterns: [/\/v1\/chat\/completions/, /\/v1\/models/, /NVIDIA/, /Authorization: Bearer/],
   },
+  {
+    template: "instabox",
+    name: "InstaBox automation",
+    host: "api.instabox.sh",
+    skillName: "instabox-automation",
+    authKind: "bearer",
+    modelsPath: "/v1/machines",
+    writePath: "/v1/machines/m_fixture/exec",
+    writeBody: { cmd: "uname -a", timeoutSeconds: 60 },
+    skillPatterns: [/\/v1\/machines\/\{id\}\/exec/, /\/v1\/machines/, /Idempotency-Key/, /Authorization: Bearer/],
+  },
 ];
 
 function assertAuthEcho(echo, provider) {
@@ -327,7 +338,7 @@ for (const item of createdServices) {
   const deleted = await request("/api/services/" + item.service.id, { method: "DELETE" });
   assert.equal(deleted.status, 200, await deleted.clone().text());
 }
-assert.equal(psql("SELECT count(*) FROM services WHERE automation_template IN ('gemini','groq','kilo','nvidia')"), "0");
+assert.equal(psql("SELECT count(*) FROM services WHERE automation_template IN ('gemini','groq','kilo','nvidia','instabox')"), "0");
 assert.equal(psql("SELECT count(*) FROM proxies WHERE id='" + fixture.proxyId + "'"), "1");
 assert.equal(psql("SELECT count(*) FROM secrets WHERE proxy_id='" + fixture.proxyId + "'"), "1");
 console.log("PASS: Gemini, Groq, Kilo Code and NVIDIA automations create fixed services, generate API-only skills, inject provider-specific auth, redact the provider token, enforce hosts/immutability, support MCP API and provider transfers, reject command mode, and preserve proxy credentials.");

@@ -261,6 +261,12 @@ async function run(req, ctx) {
   });
   // Oracle requests are signed below, once the body is known; they never carry a bearer token.
   if (token && !oracle) applyAutomationAuthHeaders(headers, service.automation_template, token);
+  // InstaBox rejects lifecycle calls without an Idempotency-Key, and MCP callers cannot set headers.
+  if (service.automation_template === "instabox" && method !== "GET" && method !== "HEAD") {
+    headers.set("idempotency-key", req.headers.get("idempotency-key") || crypto.randomUUID());
+    const confirm = req.headers.get("x-confirm-delete");
+    if (confirm) headers.set("x-confirm-delete", confirm);
+  }
   const contentType = req.headers.get("content-type");
   if (BODY_METHODS.has(method) && contentType) headers.set("content-type", contentType);
   if (transferMode && BODY_METHODS.has(method) && incomingContentLength !== null) headers.set("content-length", incomingContentLength);

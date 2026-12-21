@@ -5,7 +5,7 @@ import { hex } from "@/lib/crypto";
 import { publicOrigin } from "@/lib/origin";
 import { loadGoogleAccess } from "@/lib/google-service";
 import { buildGoogleAutomationSkill } from "@/lib/google-skill";
-import { buildServiceSkill, buildGitHubAutomationSkill, buildSanityAutomationSkill, buildCloudflareAutomationSkill, buildOracleAutomationSkill, buildGeminiAutomationSkill, buildGroqAutomationSkill, buildKiloAutomationSkill, buildNvidiaAutomationSkill } from "@/lib/service-skill";
+import { buildServiceSkill, buildGitHubAutomationSkill, buildSanityAutomationSkill, buildCloudflareAutomationSkill, buildOracleAutomationSkill, buildGeminiAutomationSkill, buildGroqAutomationSkill, buildKiloAutomationSkill, buildNvidiaAutomationSkill, buildInstaboxAutomationSkill } from "@/lib/service-skill";
 import { buildSshAutomationSkill } from "@/lib/ssh-skill";
 import { automationSkillFilename, getBuiltInAutomationTemplate, isAiProviderAutomationTemplate } from "@/lib/automation-templates";
 export const runtime = "nodejs";
@@ -62,6 +62,8 @@ export async function POST(req,ctx) {
                   ? buildKiloAutomationSkill({service,baseUrl,key})
                   : service.automation_template==="nvidia"
                     ? buildNvidiaAutomationSkill({service,baseUrl,key})
+                    : service.automation_template==="instabox"
+                    ? buildInstaboxAutomationSkill({service,baseUrl,key})
                     : buildServiceSkill({service,baseUrl,key});
   const filename=automationSkillFilename(service.automation_template,service.name);
   return new Response(skill,{status:200,headers:{"content-type":"text/markdown; charset=utf-8","content-disposition":`attachment; filename="${filename}"`,"cache-control":"no-store, private","pragma":"no-cache"}});
