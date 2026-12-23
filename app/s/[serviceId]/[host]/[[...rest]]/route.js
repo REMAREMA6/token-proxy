@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { openToken } from "@/lib/crypto";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
 import { runCommand, validateCommandRequest } from "@/lib/command-runner";
+import { logRequest, markReason, outcome } from "@/lib/reqlog";
 import { isOracleHost } from "@/lib/oracle";
 import { isAiProviderAutomationTemplate } from "@/lib/automation-templates";
 
@@ -15,7 +16,7 @@ const RATE_LIMIT = 120;
 const MAX_BODY = 64 * 1024;
 
 function err(status, message, headers = {}) {
-  return Response.json({ error: message }, { status, headers });
+  return markReason(Response.json({ error: message }, { status, headers }), message);
 }
 function validId(id) {
   return typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
@@ -117,11 +118,26 @@ async function run(req, ctx) {
   return Response.json(result);
 }
 async function handle(req, ctx) {
-  if (req.method !== "POST") return err(405, "Use POST to submit a command", { allow: "POST" });
-  try { return await run(req, ctx); }
-  catch (error) {
-    console.error("service proxy error:", error?.message || error);
-    return err(503, "Service temporarily unavailable", { "retry-after": "10" });
+  const started = Date.now();
+  let res;
+  let thrown;
+  if (req.method !== "POST") res = err(405, "Use POST to submit a command", { allow: "POST" });
+  else {
+    try { res = await run(req, ctx); }
+    catch (error) {
+      thrown = error;
+      console.error("service proxy error:", error?.message || error);
+      res = err(503, "Service temporarily unavailable", { "retry-after": "10" });
+    }
   }
+  try {
+    const p = await ctx.params;
+    logRequest({
+      route: "command", serviceId: p?.serviceId, host: p?.host, method: req.method,
+      ...outcome(res), ...(thrown ? { exception: String(thrown?.message || thrown).slice(0, 200) } : {}),
+      ms: Date.now() - started,
+    });
+  } catch {}
+  return res;
 }
 export { handle as POST };

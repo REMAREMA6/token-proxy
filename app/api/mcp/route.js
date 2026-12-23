@@ -1,3 +1,4 @@
+import { logRequest, pathOnly } from "@/lib/reqlog";
 import { NextResponse } from "next/server";
 import { storeMcpDownload } from "@/lib/mcp-downloads";
 
@@ -328,7 +329,7 @@ async function handleMessage(msg, publicBase) {
   }
 }
 
-export async function POST(req) {
+async function post(req, info) {
   let payload;
   const contentLength = Number(req.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > MAX_MCP_REQUEST_BYTES) {
@@ -338,6 +339,7 @@ export async function POST(req) {
     const raw = await readBoundedRequest(req);
     if (raw === null) return NextResponse.json(rpcError(null, -32600, "MCP request body exceeds 1 MiB."), { status: 413 });
     payload = JSON.parse(raw);
+    info.payload = payload;
   } catch {
     return NextResponse.json(rpcError(null, -32700, "Parse error"), { status: 400 });
   }
@@ -354,6 +356,24 @@ export async function POST(req) {
     console.error("mcp error:", e?.message || e);
     return NextResponse.json(rpcError(payload?.id, -32603, "Internal error"), { status: 500 });
   }
+}
+
+function describeCall(payload) {
+  const m = Array.isArray(payload) ? payload[0] : payload;
+  const a = m?.params?.arguments || {};
+  // Routing fields only. Nothing secret and no request content is ever logged.
+  return {
+    rpc: m?.method, mode: a.mode, serviceId: a.service_id, host: a.host,
+    method: a.method, path: typeof a.path === "string" ? pathOnly(a.path) : undefined,
+    command: a.command,
+  };
+}
+export async function POST(req) {
+  const started = Date.now();
+  const info = {};
+  const res = await post(req, info);
+  logRequest({ route: "mcp", ...describeCall(info.payload), status: res.status, ms: Date.now() - started });
+  return res;
 }
 
 // No server-initiated streams: clients use POST only.
