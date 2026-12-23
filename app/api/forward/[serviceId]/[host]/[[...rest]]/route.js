@@ -3,6 +3,7 @@ import { openToken } from "@/lib/crypto";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
 import { OracleCredentialError, isOracleHost, parseOracleCredential, signOracleRequest } from "@/lib/oracle";
 import { GoogleAuthError, googleAccessToken, parseGoogleCredential } from "@/lib/google";
+import { logRequest, markReason, outcome, pathOnly } from "@/lib/reqlog";
 import { applyAutomationAuthHeaders, getBuiltInAutomationTemplate, isAiProviderAutomationTemplate } from "@/lib/automation-templates";
 
 export const runtime = "nodejs";
@@ -29,7 +30,7 @@ function transferTimeoutMs() {
     : DEFAULT_TRANSFER_TIMEOUT_MS;
 }
 function err(status, message, headers = {}) {
-  return Response.json({ error: message }, { status, headers });
+  return markReason(Response.json({ error: message }, { status, headers }), message);
 }
 function validId(id) {
   return typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
@@ -373,11 +374,27 @@ async function run(req, ctx) {
 }
 
 async function handle(req, ctx) {
-  try { return await run(req, ctx); }
+  const started = Date.now();
+  let res;
+  let thrown;
+  try { res = await run(req, ctx); }
   catch (error) {
+    thrown = error;
     console.error("service API proxy error:", error?.message || error);
-    return err(503, "Service temporarily unavailable", { "retry-after": "10" });
+    res = err(503, "Service temporarily unavailable", { "retry-after": "10" });
   }
+  try {
+    const p = await ctx.params;
+    const rest = Array.isArray(p?.rest) ? "/" + p.rest.join("/") : "";
+    logRequest({
+      route: "forward", serviceId: p?.serviceId, host: p?.host, method: req.method,
+      path: pathOnly(rest), queryChars: (new URL(req.url).search || "").length,
+      transfer: req.headers.get(TRANSFER_HEADER) === "stream",
+      ...outcome(res), ...(thrown ? { exception: String(thrown?.message || thrown).slice(0, 200) } : {}),
+      ms: Date.now() - started,
+    });
+  } catch {}
+  return res;
 }
 export const GET = handle;
 export const HEAD = handle;
