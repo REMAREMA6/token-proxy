@@ -293,6 +293,17 @@ const geminiOpenAi = await fetch(base + "/api/forward/" + gemini.service.id + "/
 assert.equal(geminiOpenAi.status, 200, await geminiOpenAi.clone().text());
 assertAuthEcho(JSON.parse(await geminiOpenAi.text()), { ...gemini.provider, authKind: "bearer" });
 
+// Google's own clients use a "model:method" path and send the service key as x-goog-api-key.
+const nativePath = "/v1beta/models/fixture-model:streamGenerateContent?alt=sse";
+const nativeInit = (value) => ({ method: "POST", headers: { "x-goog-api-key": value, "content-type": "application/json" }, body: "{}" });
+const geminiNative = await fetch(base + "/api/forward/" + gemini.service.id + "/" + gemini.provider.host + nativePath, nativeInit(gemini.key));
+assert.equal(geminiNative.status, 200, await geminiNative.clone().text());
+const geminiNativeEcho = JSON.parse(await geminiNative.text());
+assert.equal(geminiNativeEcho.path, nativePath);
+assertAuthEcho(geminiNativeEcho, gemini.provider);
+const groqGoogleHeader = await fetch(base + "/api/forward/" + groq.service.id + "/" + groq.provider.host + "/openai/v1/chat/completions", nativeInit(groq.key));
+assert.equal(groqGoogleHeader.status, 401);
+
 async function transfer(source, destination) {
   return fetch(base + "/api/transfers", {
     method: "POST",
