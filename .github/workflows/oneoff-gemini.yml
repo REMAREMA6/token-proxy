@@ -1,0 +1,41 @@
+name: One-off Gemini auth change
+on:
+  push:
+    branches: [work/gemini-openai-auth]
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Apply the change
+        run: |
+          python3 - <<'PY'
+          def sub(f, a, b):
+              s = open(f).read()
+              assert s.count(a) == 1, (f, a)
+              open(f, 'w').write(s.replace(a, b))
+          f = 'lib/automation-templates.js'
+          sub(f, 'export function applyAutomationAuthHeaders(headers, template, token) {', '// Gemini OpenAI-compatible endpoints (used by clients such as OpenCode) only\n// accept a bearer token; the native endpoints take x-goog-api-key.\nconst GEMINI_OPENAI_PATH = /^\\/v1(?:beta)?\\/openai\\//;\n\nexport function applyAutomationAuthHeaders(headers, template, token, path = "") {')
+          sub(f, 'if (template === "gemini") headers.set', 'if (template === "gemini" && !GEMINI_OPENAI_PATH.test(path)) headers.set')
+          sub('app/api/forward/[serviceId]/[host]/[[...rest]]/route.js', 'applyAutomationAuthHeaders(headers, service.automation_template, token);', 'applyAutomationAuthHeaders(headers, service.automation_template, token, path);')
+          marker = 'assert.ok(gemini && groq);\n'
+          test = '''
+          // OpenAI-style clients reach Gemini under /v1beta/openai, which needs bearer auth.
+          const geminiOpenAi = await fetch(base + "/api/forward/" + gemini.service.id + "/" + gemini.provider.host + "/v1beta/openai/chat/completions", {
+            method: "POST",
+            headers: { authorization: "Bearer " + gemini.key, "content-type": "application/json" },
+            body: JSON.stringify({ model: "fixture-model", messages: [] }),
+          });
+          assert.equal(geminiOpenAi.status, 200, await geminiOpenAi.clone().text());
+          assertAuthEcho(JSON.parse(await geminiOpenAi.text()), { ...gemini.provider, authKind: "bearer" });
+          '''
+          sub('scripts/test-ai-provider-automations.mjs', marker, marker + test)
+          PY
+      - name: Commit
+        run: |
+          git config user.name REMAREMA6
+          git config user.email rema6rema6rema6@gmail.com
+          git commit -am "Send bearer auth to Gemini's OpenAI-compatible endpoints"
+          git push
