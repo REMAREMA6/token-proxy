@@ -1,0 +1,52 @@
+name: One-off edit
+on:
+  push:
+    branches: [work/gemini-native]
+permissions:
+  contents: write
+jobs:
+  edit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Edit and commit
+        run: |
+          cat > /tmp/fix.py <<'EOF'
+          def sub(p, old, new):
+              s = open(p, encoding="utf-8").read()
+              assert s.count(old) == 1, (p, old)
+              open(p, "w", encoding="utf-8").write(s.replace(old, new))
+
+          R = "app/api/forward/[serviceId]/[host]/[[...rest]]/route.js"
+          sub(R, '  const key = auth.replace(/^Bearer\\s+/i, "").trim();\n',
+           '  const bearer = auth.replace(/^Bearer\\s+/i, "").trim();\n'
+           '  // Google\'s own clients send their key as x-goog-api-key. Only the Gemini service accepts it there.\n'
+           '  const googleKey = bearer ? "" : (req.headers.get("x-goog-api-key") || "").trim();\n'
+           '  const key = bearer || googleKey;\n')
+          sub(R, '  if (!service) return err(404, "Service not found");\n',
+           '  if (!service) return err(404, "Service not found");\n'
+           '  if (googleKey && service.automation_template !== "gemini") return err(401, "Missing service key");\n')
+          sub(R, 'segments.map((part) => encodeURIComponent(part)).join("/")',
+           'segments.map((part) => encodeURIComponent(part).replace(/%(25)?3A/gi, ":")).join("/")')
+
+          T = "scripts/test-ai-provider-automations.mjs"
+          anchor = 'assertAuthEcho(JSON.parse(await geminiOpenAi.text()), { ...gemini.provider, authKind: "bearer" });\n'
+          sub(T, anchor, anchor +
+           '\n// Google\'s own clients use a "model:method" path and send the service key as x-goog-api-key.\n'
+           'const nativePath = "/v1beta/models/fixture-model:streamGenerateContent?alt=sse";\n'
+           'const nativeInit = (value) => ({ method: "POST", headers: { "x-goog-api-key": value, "content-type": "application/json" }, body: "{}" });\n'
+           'const geminiNative = await fetch(base + "/api/forward/" + gemini.service.id + "/" + gemini.provider.host + nativePath, nativeInit(gemini.key));\n'
+           'assert.equal(geminiNative.status, 200, await geminiNative.clone().text());\n'
+           'const geminiNativeEcho = JSON.parse(await geminiNative.text());\n'
+           'assert.equal(geminiNativeEcho.path, nativePath);\n'
+           'assertAuthEcho(geminiNativeEcho, gemini.provider);\n'
+           'const groqGoogleHeader = await fetch(base + "/api/forward/" + groq.service.id + "/" + groq.provider.host + "/openai/v1/chat/completions", nativeInit(groq.key));\n'
+           'assert.equal(groqGoogleHeader.status, 401);\n')
+          EOF
+          python3 -I /tmp/fix.py
+          rm .github/workflows/oneoff-gemini-native.yml
+          git config user.name REMAREMA6
+          git config user.email rema6rema6rema6@gmail.com
+          git add -A
+          git commit -m "Accept Google's native Gemini requests (model:method paths, x-goog-api-key)"
+          git push
