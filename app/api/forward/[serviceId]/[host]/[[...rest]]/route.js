@@ -166,7 +166,10 @@ async function run(req, ctx) {
   const transferMode = req.headers.get(TRANSFER_HEADER) === "stream";
   const maxTransferBytes = transferMaxBytes();
   const auth = req.headers.get("authorization") || "";
-  const key = auth.replace(/^Bearer\s+/i, "").trim();
+  const bearer = auth.replace(/^Bearer\s+/i, "").trim();
+  // Google's own clients send their key as x-goog-api-key. Only the Gemini service accepts it there.
+  const googleKey = bearer ? "" : (req.headers.get("x-goog-api-key") || "").trim();
+  const key = bearer || googleKey;
   if (!key) return err(401, "Missing service key");
   const provided = hashProxyKey(key).toString("hex");
   const keys = await sql`SELECT id, encode(key_hash, 'hex') AS kh FROM service_keys
@@ -178,6 +181,7 @@ async function run(req, ctx) {
   const [service] = await sql`SELECT s.id AS service_id, s.proxy_id, s.automation_template, p.is_active
     FROM services s JOIN proxies p ON p.id = s.proxy_id WHERE s.id = ${serviceId}`;
   if (!service) return err(404, "Service not found");
+  if (googleKey && service.automation_template !== "gemini") return err(401, "Missing service key");
   if (service.automation_template === "ssh") return err(400, "The SSH automation service only runs ssh commands. Use command mode.");
   const aiProvider = isAiProviderAutomationTemplate(service.automation_template) ? getBuiltInAutomationTemplate(service.automation_template) : null;
   if (aiProvider && host !== aiProvider.host) return err(403, "Host is not allowed for this service");
@@ -246,7 +250,7 @@ async function run(req, ctx) {
   if (segments.some((part) => part === "." || part === ".." || part.includes("/") || part.includes("\\\\"))) {
     return err(400, "Invalid API path");
   }
-  const path = "/" + segments.map((part) => encodeURIComponent(part)).join("/");
+  const path = "/" + segments.map((part) => encodeURIComponent(part).replace(/%(25)?3A/gi, ":")).join("/");
   const origin = process.env.TEST_UPSTREAM_ORIGIN || `https://${allowedHost}`;
   let target;
   try {
