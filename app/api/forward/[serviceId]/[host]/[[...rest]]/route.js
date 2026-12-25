@@ -261,7 +261,7 @@ async function run(req, ctx) {
     "user-agent": "token-proxy-api-forwarder",
   });
   // Oracle requests are signed below, once the body is known; they never carry a bearer token.
-  if (token && !oracle) applyAutomationAuthHeaders(headers, service.automation_template, token);
+  if (token && !oracle) applyAutomationAuthHeaders(headers, service.automation_template, token, path);
   // InstaBox rejects lifecycle calls without an Idempotency-Key, and MCP callers cannot set headers.
   if (service.automation_template === "instabox" && method !== "GET" && method !== "HEAD") {
     headers.set("idempotency-key", req.headers.get("idempotency-key") || crypto.randomUUID());
