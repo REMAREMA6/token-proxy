@@ -284,6 +284,15 @@ const gemini = createdServices.find((item) => item.provider.template === "gemini
 const groq = createdServices.find((item) => item.provider.template === "groq");
 assert.ok(gemini && groq);
 
+// OpenAI-style clients reach Gemini under /v1beta/openai, which needs bearer auth.
+const geminiOpenAi = await fetch(base + "/api/forward/" + gemini.service.id + "/" + gemini.provider.host + "/v1beta/openai/chat/completions", {
+  method: "POST",
+  headers: { authorization: "Bearer " + gemini.key, "content-type": "application/json" },
+  body: JSON.stringify({ model: "fixture-model", messages: [] }),
+});
+assert.equal(geminiOpenAi.status, 200, await geminiOpenAi.clone().text());
+assertAuthEcho(JSON.parse(await geminiOpenAi.text()), { ...gemini.provider, authKind: "bearer" });
+
 async function transfer(source, destination) {
   return fetch(base + "/api/transfers", {
     method: "POST",

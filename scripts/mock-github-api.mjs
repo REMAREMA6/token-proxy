@@ -13,7 +13,7 @@ const server=createServer(async(req,res)=>{
  res.setHeader("content-type","application/json; charset=utf-8");
  const pathname=req.url.split("?")[0];
  const providerPaths=new Set([
-  "/v1beta/interactions","/v1beta/models",
+  "/v1beta/interactions","/v1beta/models","/v1beta/openai/chat/completions",
   "/openai/v1/chat/completions","/openai/v1/models","/openai/v1/responses",
   "/api/v1/chat/completions","/api/v1/models",
   "/v1/chat/completions","/v1/models","/v1/machines","/v1/machines/m_fixture/exec",
