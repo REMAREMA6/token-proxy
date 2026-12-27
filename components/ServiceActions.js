@@ -1,47 +1,76 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { logoutNow } from "@/lib/client-auth";
+import { downloadText } from "@/lib/download";
 
-function download(filename, text) {
-  const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url; anchor.download = filename;
-  document.body.appendChild(anchor); anchor.click(); anchor.remove();
-  URL.revokeObjectURL(url);
-}
-
-export default function ServiceActions({ service }) {
-  const [busy, setBusy] = useState(false);
+export default function ServiceActions({ service, keys = [] }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  async function generate() {
-    setBusy(true); setError("");
+  const [status, setStatus] = useState("");
+  const [result, setResult] = useState(null);
+  const [name, setName] = useState("");
+
+  async function call(what, url, options) {
+    setBusy(what); setError(""); setStatus("");
     try {
-      const response = await fetch(`/api/services/${service.id}/generate`, { method: "POST" });
-      if (response.status === 401) { logoutNow(); return; }
+      const response = await fetch(url, options);
+      if (response.status === 401) { logoutNow(); return null; }
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || "Could not generate access file.");
+        throw new Error(data.error || "That did not work. Try again.");
       }
-      const text = await response.text();
-      const filename = service.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "service";
-      download(`${filename}-SKILL.md`, text);
-    } catch (err) { setError(err.message || "Network error."); }
-    finally { setBusy(false); }
+      return response;
+    } catch (err) { setError(err.message || "Network error. Check your connection and try again."); return null; }
+    finally { setBusy(""); }
+  }
+  async function generate(event) {
+    event.preventDefault();
+    const response = await call("generate", `/api/services/${service.id}/generate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) });
+    if (!response) return;
+    const file = response.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] || "SKILL.md";
+    downloadText(file, await response.text());
+    setStatus(`Downloaded ${file}.`);
+    router.refresh();
+  }
+  async function test() {
+    setResult(null);
+    const response = await call("test", `/api/services/${service.id}/test`, { method: "POST" });
+    if (response) setResult(await response.json());
+  }
+  async function revoke(key) {
+    if (!confirm(`Revoke the key "${key.name}"? Whatever uses it stops working immediately.`)) return;
+    if (await call("revoke", `/api/services/${service.id}/keys/${key.id}`, { method: "DELETE" })) { setStatus(`Key "${key.name}" revoked.`); router.refresh(); }
   }
   async function remove() {
     if (!confirm("Delete this service? Its keys and allowed hosts will stop working. The connected proxy and token will remain.")) return;
-    setBusy(true); setError("");
-    try {
-      const response = await fetch(`/api/services/${service.id}`, { method: "DELETE" });
-      if (response.status === 401) { logoutNow(); return; }
-      if (!response.ok) throw new Error("Could not delete service.");
-      window.location.href = "/services";
-    } catch (err) { setError(err.message || "Network error."); setBusy(false); }
+    if (await call("delete", `/api/services/${service.id}`, { method: "DELETE" })) window.location.href = "/services";
   }
+
   return <div>
-    <div className="note">Generate downloads a new SKILL.md and immediately revokes the previous key for this service. The file is not saved on the server. Keep the downloaded file safe.</div>
-    <div className="actions"><button type="button" className="btn btn-primary" onClick={generate} disabled={busy}>{busy ? "Generating…" : "Generate SKILL.md"}</button><button type="button" className="btn btn-danger" onClick={remove} disabled={busy}>Delete service</button></div>
+    <div className="control">
+      <div><strong>Check the token</strong><p>Sends one read-only request to the provider.</p></div>
+      <button type="button" className="btn" onClick={test} disabled={Boolean(busy)}>{busy === "test" ? "Testing…" : "Test"}</button>
+    </div>
+    <div role="status">{result ? <p className={result.ok ? "note good" : "note bad"}>{result.message}</p> : null}</div>
+
+    <form onSubmit={generate}>
+      <div className="field">
+        <label htmlFor="key-name">Who is this file for? <span>Optional</span></label>
+        <input id="key-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Claude, OpenCode, my laptop…" />
+        <p>Each name has its own key. Generating again with the same name replaces only that key.</p>
+      </div>
+      <div className="actions"><button className="btn btn-primary" disabled={Boolean(busy)}>{busy === "generate" ? "Generating…" : "Generate SKILL.md"}</button></div>
+    </form>
+
+    <h3 className="subhead">Active keys</h3>
+    {keys.length ? keys.map((key) => <div className="control" key={key.id}>
+      <div><strong>{key.name}</strong><p><code>{key.prefix}…</code> · made {key.created} · last used {key.used}</p></div>
+      <button type="button" className="btn btn-danger" onClick={() => revoke(key)} disabled={Boolean(busy)} aria-label={`Revoke ${key.name}`}>Revoke</button>
+    </div>) : <p className="muted">No keys yet. Generate a file to make one.</p>}
+
+    <div className="actions"><span className="muted" role="status">{status}</span><button type="button" className="btn btn-danger" onClick={remove} disabled={Boolean(busy)}>Delete service</button></div>
     {error ? <p className="error-text" role="alert">{error}</p> : null}
   </div>;
 }

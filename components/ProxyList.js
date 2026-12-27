@@ -12,7 +12,7 @@ export default function ProxyList({initial=[]}) {
    if(r.status===401){logoutNow();return;} if(!r.ok)throw new Error(); router.refresh();
   }catch{setRows(previous);setError("Could not update the proxy. Try again.");}finally{setBusy(null);}
  }
- if(!rows.length)return <div className="card empty"><h3>Your first proxy starts here</h3><p>Add an API token now. You can connect it to a service and configure allowed hosts later.</p><Link className="btn btn-primary" href="/new">Create your first proxy</Link></div>;
+ if(!rows.length)return <div className="card empty"><h3>Your first proxy starts here</h3><p>Add an API token now. You can connect it to a service and configure allowed hosts later.</p><Link className="btn btn-primary" href="/new">Add your first token</Link></div>;
  return <>
   {error?<p className="error-text" role="alert">{error}</p>:null}
   <div className="card">{rows.map(p=>{const max=Math.max(1,...p.days);const total=p.days.reduce((a,b)=>a+b,0);return <div className="row" key={p.id}>

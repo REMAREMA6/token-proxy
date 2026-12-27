@@ -136,7 +136,8 @@ test("direct service list and create form render",async({page},testInfo)=>{
  await page.goto("/services");
  await expect(page.getByRole("heading",{name:/your services/i})).toBeVisible();
  await expect(page.getByText("No services yet")).toBeVisible();
- await page.getByRole("link",{name:/direct service/i}).first().click();
+ await page.getByText("+ New service").click();
+ await page.getByRole("link",{name:"Direct service",exact:true}).click();
  await expect(page).toHaveURL(/\/services\/new/);
  await expect(page.getByRole("heading",{name:/create a direct service/i})).toBeVisible();
  await expect(page.getByLabel("Service name")).toBeVisible();
@@ -300,6 +301,7 @@ test("automation creation options render and GitHub host is fixed",async({page},
  await captureAndValidate(page,"cloudflare-automation-"+testInfo.project.name);
 
  await page.goto("/services");
+ await page.locator("summary",{hasText:"New service"}).click();
  await expect(page.getByRole("link",{name:/sanity automation/i}).first()).toBeVisible();
  await expect(page.getByRole("link",{name:/cloudflare automation/i}).first()).toBeVisible();
 
@@ -326,6 +328,7 @@ test("automation creation options render and GitHub host is fixed",async({page},
   await captureAndValidate(page,`${template}-automation-${testInfo.project.name}`);
  }
  await page.goto("/services");
+ await page.locator("summary",{hasText:"New service"}).click();
  for(const name of ["Gemini automation","Groq automation","Kilo Code automation","NVIDIA automation","InstaBox automation"]){
   await expect(page.getByRole("link",{name:new RegExp(name,"i")}).first()).toBeVisible();
  }

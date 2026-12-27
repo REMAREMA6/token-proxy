@@ -1,6 +1,6 @@
 export const metadata = { title: "Terms of Service – Token Proxy", description: "Terms for using Token Proxy." };
 
-const wrap = { maxWidth: 720, margin: "0 auto", padding: "48px 20px", fontFamily: "system-ui, sans-serif", lineHeight: 1.6, color: "#e6e8ee" };
+const wrap = { maxWidth: 720, margin: "0 auto", padding: "48px 20px", fontFamily: "system-ui, sans-serif", lineHeight: 1.6, color: "var(--ink)" };
 
 export default function Terms() {
  return <main style={wrap}>
@@ -16,7 +16,7 @@ export default function Terms() {
   <h2>Ending use</h2>
   <p>You can stop using it and delete your connections at any time. Access may be removed for anyone who misuses it.</p>
   <h2>Contact</h2>
-  <p><a href="mailto:rema6rema6rema6@gmail.com" style={{color:"#8ab4f8"}}>rema6rema6rema6@gmail.com</a></p>
-  <p><a href="/about" style={{color:"#8ab4f8"}}>Home</a> · <a href="/privacy" style={{color:"#8ab4f8"}}>Privacy Policy</a></p>
+  <p><a href="mailto:rema6rema6rema6@gmail.com" style={{color:"var(--orange-ink)",textDecoration:"underline"}}>rema6rema6rema6@gmail.com</a></p>
+  <p><a href="/about" style={{color:"var(--orange-ink)",textDecoration:"underline"}}>Home</a> · <a href="/privacy" style={{color:"var(--orange-ink)",textDecoration:"underline"}}>Privacy Policy</a></p>
  </main>;
 }

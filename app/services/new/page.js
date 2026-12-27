@@ -6,6 +6,7 @@ import AppShell from "@/components/AppShell";
 import ServiceForm from "@/components/ServiceForm";
 import { AUTOMATION_TEMPLATE_VALUES, automationTemplateTypeLabel, getBuiltInAutomationTemplate } from "@/lib/automation-templates";
 export const dynamic="force-dynamic";
+export const metadata = { title: "New service – Token Proxy" };
 export default async function NewServicePage({searchParams}){
  const uid=await currentUser();if(!uid)redirect("/api/logout?next=/login");
  const params=await searchParams||{};

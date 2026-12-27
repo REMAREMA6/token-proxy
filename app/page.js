@@ -10,6 +10,7 @@ import { automationTemplateBadge, automationTemplateTypeLabel } from "@/lib/auto
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Proxies – Token Proxy" };
 export default async function Home() {
  const uid=await currentUser();
  if(!uid) redirect("/api/logout?next=/login");
@@ -30,7 +31,7 @@ export default async function Home() {
   <div className="hero"><h1>Your agents get access.<br/>Your token <em>stays here.</em></h1><p>{rows.length} {rows.length===1?"proxy":"proxies"} · {on} switched on · {services.length} recent {services.length===1?"service":"services"}</p></div>
   <Flow/>
   <section aria-labelledby="home-proxies-heading">
-   <div className="home-section-head"><h2 id="home-proxies-heading">Proxies</h2><Link href="/new" className="btn btn-primary">+ New proxy</Link></div>
+   <div className="home-section-head"><h2 id="home-proxies-heading">Proxies</h2><Link href="/new" className="btn btn-primary">+ Add token</Link></div>
    <ProxyList initial={rows}/>
   </section>
   <section className="home-services" aria-labelledby="home-services-heading">

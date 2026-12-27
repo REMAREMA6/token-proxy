@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { sql } from "@/lib/db";
-import { openToken } from "@/lib/crypto";
+import { OAuthError, upstreamToken } from "@/lib/oauth";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
 import { applyAutomationAuthHeaders, getBuiltInAutomationTemplate, isAiProviderAutomationTemplate } from "@/lib/automation-templates";
 
@@ -79,20 +79,12 @@ async function authorize(serviceId, key, host, role) {
 
   let token = null;
   if (!(service.automation_template === "sanity" && host === "cdn.sanity.io")) {
-    const [secret] = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
-      encode(nonce, 'hex') AS nonce, encode(auth_tag, 'hex') AS auth_tag,
-      encode(encrypted_dek, 'hex') AS encrypted_dek, key_version
-      FROM secrets WHERE proxy_id = ${service.proxy_id}`;
-    if (!secret) return { error: error(500, "Provider credential is not configured") };
-    try {
-      token = openToken({
-        ciphertext: Buffer.from(secret.ciphertext, "hex"),
-        nonce: Buffer.from(secret.nonce, "hex"),
-        authTag: Buffer.from(secret.auth_tag, "hex"),
-        encryptedDek: Buffer.from(secret.encrypted_dek, "hex"),
-        keyVersion: secret.key_version,
-      }, service.proxy_id);
-    } catch { return { error: error(500, "Could not decrypt provider credential") }; }
+    try { token = (await upstreamToken(service.proxy_id))?.token; }
+    catch (e) {
+      if (e instanceof OAuthError) return { error: error(401, e.message) };
+      return { error: error(500, "Could not decrypt provider credential") };
+    }
+    if (!token) return { error: error(500, "Provider credential is not configured") };
   }
   await sql`UPDATE service_keys SET last_used_at = now() WHERE id = ${keyId}`;
   return { service, token };

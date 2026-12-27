@@ -51,6 +51,7 @@ export async function POST(req) {
 
   if (!name) return Response.json({ error: "Name is required" }, { status: 400 });
   if (!value) return Response.json({ error: "Token value is required" }, { status: 400 });
+  if (value.trimStart().startsWith("{") && value.includes("tp_oauth")) return Response.json({ error: "Use Connect for a connected account." }, { status: 400 });
   // An Oracle Cloud key (config preview + private key) is checked before it is stored,
   // so a missing field or a wrong file is reported now, not on the first request.
   if (/-----BEGIN (?:RSA |ENCRYPTED )?PRIVATE KEY-----/.test(value)) {

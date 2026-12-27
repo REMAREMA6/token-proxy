@@ -1,6 +1,6 @@
 export const metadata = { title: "Privacy Policy – Token Proxy", description: "How Token Proxy handles your data." };
 
-const wrap = { maxWidth: 720, margin: "0 auto", padding: "48px 20px", fontFamily: "system-ui, sans-serif", lineHeight: 1.6, color: "#e6e8ee" };
+const wrap = { maxWidth: 720, margin: "0 auto", padding: "48px 20px", fontFamily: "system-ui, sans-serif", lineHeight: 1.6, color: "var(--ink)" };
 
 export default function Privacy() {
  return <main style={wrap}>
@@ -21,9 +21,9 @@ export default function Privacy() {
   <h2>Sharing</h2>
   <p>We do not sell or share your data. Requests you send through a service are forwarded only to the hosts you allowed for that service.</p>
   <h2>Deleting your data</h2>
-  <p>You can disconnect an account or delete a proxy or service at any time inside the app, which removes the stored token. You can also revoke access from your Google Account settings. To ask for everything to be deleted, email <a href="mailto:rema6rema6rema6@gmail.com" style={{color:"#8ab4f8"}}>rema6rema6rema6@gmail.com</a>.</p>
+  <p>You can disconnect an account or delete a proxy or service at any time inside the app, which removes the stored token. You can also revoke access from your Google Account settings. To ask for everything to be deleted, email <a href="mailto:rema6rema6rema6@gmail.com" style={{color:"var(--orange-ink)",textDecoration:"underline"}}>rema6rema6rema6@gmail.com</a>.</p>
   <h2>Contact</h2>
-  <p><a href="mailto:rema6rema6rema6@gmail.com" style={{color:"#8ab4f8"}}>rema6rema6rema6@gmail.com</a></p>
-  <p><a href="/about" style={{color:"#8ab4f8"}}>Home</a> · <a href="/terms" style={{color:"#8ab4f8"}}>Terms of Service</a></p>
+  <p><a href="mailto:rema6rema6rema6@gmail.com" style={{color:"var(--orange-ink)",textDecoration:"underline"}}>rema6rema6rema6@gmail.com</a></p>
+  <p><a href="/about" style={{color:"var(--orange-ink)",textDecoration:"underline"}}>Home</a> · <a href="/terms" style={{color:"var(--orange-ink)",textDecoration:"underline"}}>Terms of Service</a></p>
  </main>;
 }

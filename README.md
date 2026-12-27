@@ -55,14 +55,28 @@ The text in parts 2 and 3 is saved with the service, so you do not need to type 
 
 ### Service keys
 
-Each service has its own key. Only a hash of the key is stored.
+Only a hash of each key is stored.
 
-- Generating a new file creates a new key and immediately revokes the previous key for that same service.
-- Generating a file for one service does not revoke keys for another service, even if both services use the same proxy.
-- The key appears in the downloaded file. Keep that file private and give it only to the agent that needs the access.
-- If a key is lost or exposed, generate a new file for that service.
+- Type who the file is for (Claude, OpenCode, a laptop) before pressing **Generate**. Each name gets its own key.
+- Generating again with the same name replaces only that key. Other names keep working.
+- The service page lists the active keys, when each was last used, and a **Revoke** button.
+- The key appears in the downloaded file. Keep that file private.
 
 The real API token is never in the `SKILL.md`. The service adds it to the upstream request on the server.
+
+## Less repeating yourself
+
+- **Test:** on a service page, sends one read-only request and says whether the provider accepted the token.
+- **Replace token:** on a token's page. Services and keys stay as they are.
+- **One file:** on the Services page, tick several services and download one `SKILL.md`.
+
+## Connect instead of pasting (Connections page)
+
+GitHub, Cloudflare, Vercel and Kilo can be connected by signing in; Google already could. Access is renewed automatically, and **Reconnect** keeps services and keys.
+
+GitHub, Cloudflare and Vercel need you to register an app with them once. The Connections page lists the steps and shows the callback address for the site you are on; you paste the Client ID and secret there. They are saved encrypted in the database, so every address of the app shares them. Add each address's callback to the provider (Vercel allows only one). For Google, add `https://<your-site>/auth/google/callback` to the Google OAuth client.
+
+These Connect flows are tested against a stand-in provider only, not yet against the real ones.
 
 ## The workspace helper
 
@@ -162,7 +176,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`. The Render Docker container applies the idempotent migrations (`001_services.sql` through `008_ai_provider_automation_templates.sql`) in order at startup before Next.js starts. The runtime image includes the GitHub CLI, Sanity CLI and Cloudflare Wrangler CLI for those built-in automations; Gemini, Groq, Kilo Code and NVIDIA are API-only and need no provider CLI.
+The database schema is in `scripts/schema.sql`; additive migrations are in `scripts/migrations/`. The Render Docker container applies the idempotent migrations (`001_services.sql` through `011_convenience.sql`) in order at startup before Next.js starts. The runtime image includes the GitHub CLI, Sanity CLI and Cloudflare Wrangler CLI for those built-in automations; Gemini, Groq, Kilo Code and NVIDIA are API-only and need no provider CLI.
 
 ## Tests
 
@@ -172,7 +186,15 @@ Use synthetic credentials and an isolated test database. Never run destructive t
 
 ## Deploy
 
-The app is hosted on Render as a Docker web service. Push to `main` to trigger the configured deployment. Configure `DATABASE_URL`, `MASTER_KEY` and `SESSION_SECRET` in the Render service environment. The container applies migrations 001–008 before serving requests. Users configure their own AI provider credentials inside the app.
+The app runs on Render as a Docker web service. It needs three environment variables: `DATABASE_URL`, `MASTER_KEY` and `SESSION_SECRET`. The container applies migrations 001–011 before it starts.
+
+### A second address on another Render account
+
+1. In that account: **New → Blueprint**, pick this repository and the branch `deploy-2`. `render.yaml` asks only for the three values.
+2. Use exactly the same `DATABASE_URL` and `MASTER_KEY` on both. Then both show the same accounts, tokens and services. A different `MASTER_KEY` cannot read the saved tokens.
+3. Log in on each address (a login belongs to one domain).
+
+`deploy-2` updates only when `main` is merged into it.
 
 ## Legacy route
 
