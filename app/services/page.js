@@ -3,7 +3,9 @@ import {redirect} from "next/navigation";
 import {currentUser} from "@/lib/auth";
 import {sql} from "@/lib/db";
 import AppShell from "@/components/AppShell";
+import ServiceList from "@/components/ServiceList";
 import { AI_PROVIDER_AUTOMATION_TEMPLATES, automationTemplateBadge, automationTemplateTypeLabel, getBuiltInAutomationTemplate } from "@/lib/automation-templates";
+export const metadata={title:"Services – Token Proxy"};
 export const dynamic="force-dynamic";
 export default async function ServicesPage(){
  const uid=await currentUser();if(!uid)redirect("/api/logout?next=/login");
@@ -11,19 +13,16 @@ export default async function ServicesPage(){
   COALESCE(array_agg(h.host ORDER BY h.host) FILTER(WHERE h.host IS NOT NULL),ARRAY[]::text[]) AS hosts
   FROM services s JOIN proxies p ON p.id=s.proxy_id LEFT JOIN service_hosts h ON h.service_id=s.id
   WHERE s.user_id=${uid} GROUP BY s.id,p.name,p.is_active ORDER BY s.created_at DESC`;
- const providerLinks=AI_PROVIDER_AUTOMATION_TEMPLATES.map(template=>{
-  const provider=getBuiltInAutomationTemplate(template);
-  return <Link key={template} className="btn" href={`/services/new?type=${template}`}>+ {provider.name}</Link>;
- });
- const createLinks=<div className="actions" style={{margin:0,flexWrap:"wrap"}}><Link className="btn" href="/services/new?type=github">+ GitHub automation</Link><Link className="btn" href="/services/new?type=sanity">+ Sanity automation</Link><Link className="btn" href="/services/new?type=cloudflare">+ Cloudflare automation</Link><Link className="btn" href="/services/new?type=oracle">+ Oracle automation</Link><Link className="btn" href="/services/new?type=google">+ Google automation</Link><Link className="btn" href="/services/new?type=ssh">+ SSH automation</Link>{providerLinks}<Link className="btn" href="/services/new?type=automation">+ Custom automation</Link><Link className="btn btn-primary" href="/services/new">+ Direct service</Link></div>;
+ const items=[["github","GitHub"],["sanity","Sanity"],["cloudflare","Cloudflare"],["oracle","Oracle"],["google","Google"],["ssh","SSH"],
+  ...AI_PROVIDER_AUTOMATION_TEMPLATES.map(t=>[t,getBuiltInAutomationTemplate(t).label])];
+ // One "New service" menu instead of a wall of buttons.
+ const createMenu=<details className="menu"><summary className="btn btn-primary">+ New service</summary><div className="menu-list">
+   <Link href="/services/new">Direct service</Link><Link href="/services/new?type=automation">Custom automation</Link>
+   {items.map(([t,label])=><Link key={t} href={`/services/new?type=${t}`}>{label} automation</Link>)}
+  </div></details>;
+ const rows=services.map(s=>({id:s.id,name:s.name,proxy_name:s.proxy_name,is_active:s.is_active,hostCount:s.hosts.length,badge:automationTemplateBadge(s.automation_template,s.type),typeLabel:automationTemplateTypeLabel(s.automation_template,s.type)}));
  return <AppShell><div className="page"><div className="hero"><h1>Your <em>services.</em></h1><p>Services connect saved tokens to specific allowed hosts. One proxy can be shared by multiple services.</p></div>
-  <div className="actions" style={{marginTop:0,marginBottom:22,justifyContent:"space-between"}}><span className="muted">{services.length} {services.length===1?"service":"services"}</span>{createLinks}</div>
-  {services.length?<div className="card">{services.map(service=><div className="row service-row" key={service.id}>
-   <Link className="who" href={`/services/${service.id}`}><span className="avatar">{automationTemplateBadge(service.automation_template,service.type)}</span><div><h3>{service.name}</h3><small className="muted">Uses {service.proxy_name}</small></div></Link>
-   <div className="metric"><small>Type</small><strong>{automationTemplateTypeLabel(service.automation_template,service.type)}</strong></div>
-   <div className="metric"><small>Allowed hosts</small><strong>{service.hosts.length}</strong></div>
-   <div className="metric"><small>Proxy status</small><strong>{service.is_active?"On":"Paused"}</strong></div>
-   <Link className="btn" href={`/services/${service.id}`}>Manage</Link>
-  </div>)}</div>:<div className="card empty"><h3>No services yet</h3><p>Create a direct service, a custom automation service, or a built-in provider automation.</p>{createLinks}</div>}
+  <div className="actions" style={{marginTop:0,marginBottom:22,justifyContent:"space-between"}}><span className="muted">{services.length} {services.length===1?"service":"services"}</span>{createMenu}</div>
+  {rows.length?<ServiceList services={rows}/>:<div className="card empty"><h2>No services yet</h2><p>Press “New service” above to create one.</p></div>}
  </div></AppShell>;
 }

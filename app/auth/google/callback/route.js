@@ -1,7 +1,8 @@
 import { sql } from "@/lib/db";
 import { currentUser } from "@/lib/auth";
 import { publicOrigin } from "@/lib/origin";
-import { sealToken, hex } from "@/lib/crypto";
+import { writeSecret } from "@/lib/secret-store";
+import { googleClientFor } from "@/lib/oauth";
 import { exchangeCode, fetchGoogleEmail, makeGoogleCredential, readState, GoogleAuthError } from "@/lib/google";
 
 export const runtime = "nodejs";
@@ -23,7 +24,7 @@ export async function GET(req) {
   if (!code) return fail("Google did not send a sign-in code. Try again.");
 
   try {
-    const tokens = await exchangeCode(req, code);
+    const tokens = await exchangeCode(req, code, await googleClientFor(uid));
     if (!tokens.refresh_token) {
       return fail("Google did not return a long-lived token. Remove token-proxy at myaccount.google.com/permissions, then connect again.");
     }
@@ -38,19 +39,7 @@ export async function GET(req) {
       const [created] = await sql`INSERT INTO proxies (user_id, name) VALUES (${uid}, ${name}) RETURNING id`;
       proxyId = created.id;
     }
-    const sealed = sealToken(value, proxyId);
-    await sql`DELETE FROM secrets WHERE proxy_id = ${proxyId}`;
-    await sql`
-      INSERT INTO secrets (proxy_id, ciphertext, nonce, auth_tag, encrypted_dek, key_version)
-      VALUES (
-        ${proxyId},
-        ${hex(sealed.ciphertext)}::bytea,
-        ${hex(sealed.nonce)}::bytea,
-        ${hex(sealed.authTag)}::bytea,
-        ${hex(sealed.encryptedDek)}::bytea,
-        ${sealed.keyVersion}
-      )
-    `;
+    await writeSecret(proxyId, value);
     return back("connected=" + encodeURIComponent(email || "your Google account") + "&proxy=" + encodeURIComponent(name));
   } catch (error) {
     if (error instanceof GoogleAuthError) return fail(error.message);

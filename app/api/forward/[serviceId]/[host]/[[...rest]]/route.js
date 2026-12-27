@@ -1,8 +1,7 @@
 import { sql } from "@/lib/db";
-import { openToken } from "@/lib/crypto";
+import { OAuthError, upstreamToken } from "@/lib/oauth";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
 import { OracleCredentialError, isOracleHost, parseOracleCredential, signOracleRequest } from "@/lib/oracle";
-import { GoogleAuthError, googleAccessToken, parseGoogleCredential } from "@/lib/google";
 import { logRequest, markReason, outcome, pathOnly } from "@/lib/reqlog";
 import { applyAutomationAuthHeaders, getBuiltInAutomationTemplate, isAiProviderAutomationTemplate } from "@/lib/automation-templates";
 
@@ -209,33 +208,21 @@ async function run(req, ctx) {
     if (contentLength > limit) return err(413, transferMode ? "Transfer exceeds the configured size limit" : "Request too large");
   }
 
-  let token = null;
+  let token = null, kind = null, teamId = null;
   if (!sanityCdnHost) {
-    const [secret] = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
-      encode(nonce, 'hex') AS nonce, encode(auth_tag, 'hex') AS auth_tag,
-      encode(encrypted_dek, 'hex') AS encrypted_dek, key_version
-      FROM secrets WHERE proxy_id = ${service.proxy_id}`;
-    if (!secret) return err(500, "Token not configured");
-    try {
-      token = openToken({
-        ciphertext: Buffer.from(secret.ciphertext, "hex"),
-        nonce: Buffer.from(secret.nonce, "hex"),
-        authTag: Buffer.from(secret.auth_tag, "hex"),
-        encryptedDek: Buffer.from(secret.encrypted_dek, "hex"),
-        keyVersion: secret.key_version,
-      }, service.proxy_id);
-    } catch { return err(500, "Could not decrypt token"); }
-  }
-  // A connected Google account is stored as a refresh token. Swap it for a fresh
-  // one-hour access token here; neither token is ever shown to the agent.
-  const googleCredential = token ? parseGoogleCredential(token) : null;
-  if (googleCredential) {
-    try { token = await googleAccessToken(googleCredential); }
+    // A connected account is stored as a refresh token; this returns a fresh access
+    // token. Neither one is ever shown to the agent.
+    let upstreamCredential;
+    try { upstreamCredential = await upstreamToken(service.proxy_id); }
     catch (error) {
-      if (error instanceof GoogleAuthError) return err(401, "Google connection problem: " + error.message);
+      if (error instanceof OAuthError) return err(401, error.message);
+      if (error?.code === "ERR_OSSL_BAD_DECRYPT" || /authenticate data/i.test(error?.message || "")) return err(500, "Could not decrypt token");
       throw error;
     }
+    if (!upstreamCredential) return err(500, "Token not configured");
+    ({ token, kind, teamId = null } = upstreamCredential);
   }
+  const googleCredential = kind === "google";
   let oracleCredential = null;
   if (oracle) {
     try { oracleCredential = parseOracleCredential(token); }
@@ -258,6 +245,8 @@ async function run(req, ctx) {
     if (base.protocol !== "https:" && process.env.TEST_UPSTREAM_ORIGIN !== origin) return err(500, "Invalid upstream configuration");
     target = new URL(path + new URL(req.url).search, base);
     if (target.origin !== base.origin) return err(400, "Invalid API target");
+    // A Vercel team installation needs teamId on every call.
+    if (kind === "vercel" && teamId && !target.searchParams.has("teamId")) target.searchParams.set("teamId", teamId);
   } catch { return err(400, "Invalid API target"); }
 
   const headers = new Headers({

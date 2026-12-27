@@ -4,10 +4,10 @@ export default function LoginPage(){
  const [mode,setMode]=useState("login");const [email,setEmail]=useState("");const [password,setPassword]=useState("");const [err,setErr]=useState("");const [busy,setBusy]=useState(false);
  async function submit(e){e.preventDefault();setBusy(true);setErr("");try{const r=await fetch(`/api/${mode}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,password})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Something went wrong.");window.location.href="/";}catch(e){setErr(e.message||"Network error");setBusy(false);}}
  return <main className="auth-page">
-  <section className="auth-visual"><div className="logo"><i/>token proxy</div><div><h1 className="display">Your agents get access.<br/>Your token <em>stays here.</em></h1><p>Give an AI agent a proxy key instead of your real API token. Switch it off whenever you like.</p></div><p className="foot">Encrypted tokens · One host per proxy · Revocable keys</p></section>
+  <section className="auth-visual"><div className="logo"><i/>token proxy</div><div><p className="display">Your agents get access.<br/>Your token <em>stays here.</em></p><p>Give an AI agent a proxy key instead of your real API token. Switch it off whenever you like.</p></div><p className="foot">Encrypted tokens · One host per proxy · Revocable keys</p></section>
   <section className="auth-main"><div className="auth-card">
    <div className="logo"><i/>token proxy</div>
-   <h2>{mode==="login"?"Welcome back":"Create your account"}</h2>
+   <h1>{mode==="login"?"Welcome back":"Create your account"}</h1>
    <p>{mode==="login"?"Sign in to manage your proxies.":"Your tokens are encrypted on the server."}</p>
    <div className="tabs"><button type="button" className={mode==="login"?"active":""} onClick={()=>{setMode("login");setErr("");}}>Log in</button><button type="button" className={mode==="signup"?"active":""} onClick={()=>{setMode("signup");setErr("");}}>Create account</button></div>
    <form onSubmit={submit}>

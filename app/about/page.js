@@ -1,6 +1,6 @@
 export const metadata = { title: "About Token Proxy", description: "A private tool that keeps API tokens behind a proxy so AI agents never see them." };
 
-const wrap = { maxWidth: 720, margin: "0 auto", padding: "48px 20px", fontFamily: "system-ui, sans-serif", lineHeight: 1.6, color: "#e6e8ee" };
+const wrap = { maxWidth: 720, margin: "0 auto", padding: "48px 20px", fontFamily: "system-ui, sans-serif", lineHeight: 1.6, color: "var(--ink)" };
 
 export default function About() {
  return <main style={wrap}>
@@ -15,7 +15,7 @@ export default function About() {
   </ul>
   <h2>Who it is for</h2>
   <p>Token Proxy is a personal tool built and run by its owner for their own accounts and for friends and family they know personally. It is not a public product.</p>
-  <p>Contact: <a href="mailto:rema6rema6rema6@gmail.com" style={{color:"#8ab4f8"}}>rema6rema6rema6@gmail.com</a></p>
-  <p><a href="/privacy" style={{color:"#8ab4f8"}}>Privacy Policy</a> · <a href="/terms" style={{color:"#8ab4f8"}}>Terms of Service</a></p>
+  <p>Contact: <a href="mailto:rema6rema6rema6@gmail.com" style={{color:"var(--orange-ink)",textDecoration:"underline"}}>rema6rema6rema6@gmail.com</a></p>
+  <p><a href="/privacy" style={{color:"var(--orange-ink)",textDecoration:"underline"}}>Privacy Policy</a> · <a href="/terms" style={{color:"var(--orange-ink)",textDecoration:"underline"}}>Terms of Service</a></p>
  </main>;
 }

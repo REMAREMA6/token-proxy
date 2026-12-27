@@ -27,3 +27,7 @@ These rules are permanent. They override convenience and speed.
 - Never log, print, or commit real tokens, proxy keys, `DATABASE_URL`, `MASTER_KEY`, or
   `SESSION_SECRET`.
 - Secrets live in environment variables only.
+
+## Stored app credentials
+
+One exception to "secrets live in environment variables only": the OAuth client ID and secret a user enters on the Connections page are stored in the database, encrypted with `MASTER_KEY`, so every deployment shares them. They are never sent back to the browser.

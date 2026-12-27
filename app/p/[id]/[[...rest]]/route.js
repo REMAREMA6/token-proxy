@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { unlink } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { sql } from "@/lib/db";
-import { openToken } from "@/lib/crypto";
+import { OAuthError, upstreamToken } from "@/lib/oauth";
 import { hashProxyKey, safeEqualHex } from "@/lib/proxykey";
 import { runCommand, validateCommandRequest } from "@/lib/command-runner";
 
@@ -39,18 +39,13 @@ async function run(req, ctx) {
   const invalid = validateCommandRequest(body);
   if (invalid) return err(400, invalid);
 
-  const [secret] = await sql`SELECT encode(ciphertext, 'hex') AS ciphertext,
-    encode(nonce, 'hex') AS nonce, encode(auth_tag, 'hex') AS auth_tag,
-    encode(encrypted_dek, 'hex') AS encrypted_dek, key_version FROM secrets WHERE proxy_id = ${id}`;
-  if (!secret) return err(500, "Token not configured");
   let token;
-  try {
-    token = openToken({
-      ciphertext: Buffer.from(secret.ciphertext, "hex"), nonce: Buffer.from(secret.nonce, "hex"),
-      authTag: Buffer.from(secret.auth_tag, "hex"), encryptedDek: Buffer.from(secret.encrypted_dek, "hex"),
-      keyVersion: secret.key_version,
-    }, id);
-  } catch { return err(500, "Could not decrypt token"); }
+  try { token = (await upstreamToken(id))?.token; }
+  catch (error) {
+    if (error instanceof OAuthError) return err(401, error.message);
+    return err(500, "Could not decrypt token");
+  }
+  if (!token) return err(500, "Token not configured");
 
   let result;
   try { result = await runCommand({ ...body, token, host: proxy.host }); }

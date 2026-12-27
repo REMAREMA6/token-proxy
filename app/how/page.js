@@ -11,6 +11,7 @@ const sections = [
  ["3. Generate the SKILL.md", "When you press Generate, the app creates a fresh key for that service and downloads its SKILL.md. The file is not saved by the app. Generate again whenever you need a new copy: the new key immediately replaces that service's previous key. Other services using the same proxy are not affected."],
 ];
 
+export const metadata = { title: "How it works – Token Proxy" };
 export default async function How() {
  if(!(await currentUser())) redirect("/api/logout?next=/login");
  return <AppShell><div className="page">

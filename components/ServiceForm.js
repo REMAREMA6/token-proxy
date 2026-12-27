@@ -21,7 +21,7 @@ export default function ServiceForm({proxies,service=null,type="direct",template
    router.push(service?`/services/${service.id}`:"/services");router.refresh();
   }catch(err){setError(err.message||"Network error.");}finally{setBusy(false);}
  }
- if(!service&&!proxies.length)return <div className="card empty"><h3>Add a token first</h3><p>A service uses a proxy to access an API. Your existing token remains separate.</p><Link className="btn btn-primary" href="/new">Add a proxy</Link></div>;
+ if(!service&&!proxies.length)return <div className="card empty"><h3>Add a token first</h3><p>A service uses a proxy to access an API. Your existing token remains separate.</p><Link className="btn btn-primary" href="/new">Add token</Link></div>;
  return <form className="card" onSubmit={submit}><div className="card-body">
   {!isBuiltIn||isSsh?<div className="field"><label htmlFor="service-name">Service name</label><input id="service-name" value={name} onChange={e=>setName(e.target.value)} maxLength={100} required placeholder={type==="automation"?"My automation service":"My API service"}/></div>:<div className="field"><label>Built-in service</label><p>{config.label} automation is a fixed product template. Its name, instructions and provider hosts cannot be changed.</p></div>}
   {!service?<div className="field"><label htmlFor="service-proxy">Token / proxy</label><select id="service-proxy" value={proxyId} onChange={e=>setProxyId(e.target.value)} required>{proxies.map(proxy=><option key={proxy.id} value={proxy.id}>{proxy.name}{proxy.is_active?"":" (paused)"}</option>)}</select></div>:<div className="field"><label>Connected proxy</label><p>{service.proxy_name} · this connection cannot be changed after creation.</p></div>}
