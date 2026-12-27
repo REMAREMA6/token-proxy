@@ -166,7 +166,11 @@ jobs:
           pkill -f "next dev" || true
           pkill -f next-server || true
           sleep 2
-          for f in scripts/migrations/*.sql; do psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f "$f"; done
+          # Earlier steps leave a legacy-shaped database, so use a fresh one built from schema.sql.
+          psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -c "CREATE DATABASE convenience_ci"
+          export DATABASE_URL="${DATABASE_URL%/ci}/convenience_ci"
+          export TEST_DATABASE_URL="$DATABASE_URL"
+          psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f scripts/schema.sql
           TEST_UPSTREAM_ORIGIN=http://127.0.0.1:4020 TEST_OAUTH_ORIGIN=http://127.0.0.1:4020 NODE_ENV=test npx next dev --hostname 127.0.0.1 > /tmp/token-proxy-next-convenience.log 2>&1 &
           for attempt in $(seq 1 40); do
             if curl --silent --fail http://127.0.0.1:3000/login >/dev/null; then break; fi
